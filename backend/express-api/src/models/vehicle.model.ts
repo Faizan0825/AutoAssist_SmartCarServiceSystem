@@ -2,7 +2,7 @@ import mongoose, { Schema, Document, Model } from 'mongoose';
 
 export type FuelType = 'PETROL' | 'DIESEL' | 'ELECTRIC' | 'HYBRID';
 
-export interface IVehicle extends Document {
+export interface IVehicle extends Omit<Document, 'model'> {
   userId: mongoose.Types.ObjectId;
   make: string;
   model: string;
@@ -34,9 +34,8 @@ const VehicleSchema = new Schema<IVehicle>(
     timestamps: true,
     toJSON: {
       virtuals: true,
-      transform: (_, ret) => {
+      transform: (_: any, ret: Record<string, any>) => {
         ret.id = ret._id;
-        delete ret._id;
         delete ret.__v;
         return ret;
       },

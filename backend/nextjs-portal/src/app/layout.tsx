@@ -1,11 +1,9 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import { Sidebar } from '@/components/Sidebar';
-import { Header } from '@/components/Header';
 
 export const metadata: Metadata = {
-  title: 'AutoAssist - Smart Car Service System Portal',
-  description: 'Enterprise Workshop & Service Center Dashboard',
+  title: 'AUTO ASSIST SMART CAR SERVICE SYSTEM',
+  description: 'Smart car diagnosis, mechanic bidding, real-time bay tracking, and 24/7 roadside assistance across Pakistan.',
 };
 
 export default function RootLayout({
@@ -14,13 +12,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="antialiased flex min-h-screen bg-slate-50">
-        <Sidebar />
-        <div className="flex-1 flex flex-col">
-          <Header />
-          <main className="flex-1 p-8 overflow-y-auto">{children}</main>
-        </div>
+    <html lang="en" className="scroll-smooth">
+      <body className="antialiased bg-slate-50 text-slate-900 min-h-screen">
+        {children}
       </body>
     </html>
   );

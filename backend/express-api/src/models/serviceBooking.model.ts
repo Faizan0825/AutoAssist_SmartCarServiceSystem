@@ -27,6 +27,7 @@ export interface IServiceBooking extends Document {
   estimatedCost?: number;
   finalCost?: number;
   currentStage?: string;
+  bayNumber?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -59,14 +60,14 @@ const ServiceBookingSchema = new Schema<IServiceBooking>(
     estimatedCost: { type: Number, default: 0 },
     finalCost: { type: Number },
     currentStage: { type: String, default: 'Appointment Booked' },
+    bayNumber: { type: Number },
   },
   {
     timestamps: true,
     toJSON: {
       virtuals: true,
-      transform: (_, ret) => {
+      transform: (_: any, ret: Record<string, any>) => {
         ret.id = ret._id;
-        delete ret._id;
         delete ret.__v;
         return ret;
       },

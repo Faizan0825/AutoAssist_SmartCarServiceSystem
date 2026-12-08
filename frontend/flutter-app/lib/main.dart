@@ -1,7 +1,14 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'app.dart';
+import 'core/session.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Session.restore();
+  } catch (_) {
+    // Unreadable saved login (for example after restoring a backup): sign in again
+    await Session.end();
+  }
   runApp(const AutoAssistApp());
 }

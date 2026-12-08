@@ -16,9 +16,22 @@ const addVehicleSchema = z.object({
   fuelType: z.enum(['PETROL', 'DIESEL', 'ELECTRIC', 'HYBRID']),
 });
 
+const updateVehicleSchema = z.object({
+  make: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
+  year: z.number().int().min(1950).max(2030).optional(),
+  licensePlate: z.string().min(2).optional(),
+  vin: z.string().optional(),
+  mileage: z.number().nonnegative().optional(),
+  fuelType: z.enum(['PETROL', 'DIESEL', 'ELECTRIC', 'HYBRID']).optional(),
+});
+
 router.use(authenticate);
 
 router.get('/', VehicleController.getVehicles);
 router.post('/', validate(addVehicleSchema), VehicleController.addVehicle);
+router.get('/:id', VehicleController.getVehicleById);
+router.patch('/:id', validate(updateVehicleSchema), VehicleController.updateVehicle);
+router.delete('/:id', VehicleController.deleteVehicle);
 
 export default router;

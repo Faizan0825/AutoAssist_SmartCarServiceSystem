@@ -28,7 +28,10 @@ const updateStatusSchema = z.object({
 router.use(authenticate);
 
 router.get('/', ServiceController.getBookings);
+router.get('/availability', ServiceController.checkAvailability);
 router.post('/', validate(createBookingSchema), ServiceController.createBooking);
+router.get('/:id', ServiceController.getBookingById);
+router.patch('/:id/cancel', ServiceController.cancelBooking);
 router.patch('/:id/status', authorize(['MECHANIC', 'ADMIN']), validate(updateStatusSchema), ServiceController.updateStatus);
 
 export default router;
