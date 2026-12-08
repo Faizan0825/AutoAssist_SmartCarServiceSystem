@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { ServiceController } from '../controllers/service.controller.js';
-import { authenticate, authorize } from '../middlewares/auth.middleware.js';
+import { authorize } from '../middlewares/auth.middleware.js';
 import { validate } from '../middlewares/validate.middleware.js';
 
 const router = Router();
@@ -24,8 +24,6 @@ const updateStatusSchema = z.object({
   status: z.enum(['PENDING', 'CONFIRMED', 'IN_PROGRESS', 'AWAITING_PARTS', 'COMPLETED', 'CANCELLED']),
   currentStage: z.string().optional(),
 });
-
-router.use(authenticate);
 
 router.get('/', ServiceController.getBookings);
 router.get('/availability', ServiceController.checkAvailability);

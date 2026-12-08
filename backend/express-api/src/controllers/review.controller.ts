@@ -1,78 +1,61 @@
 import { Request, Response } from 'express';
-import mongoose from 'mongoose';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
-import { ApiResponse } from '../utils/apiResponse.js';
 import { ReviewModel } from '../models/review.model.js';
 import { ServiceRequestModel } from '../models/serviceRequest.model.js';
-import { UserModel } from '../models/user.model.js';
+import { refreshRating } from '../services/review.service.js';
+import { ApiResponse } from '../utils/apiResponse.js';
+import { HttpError } from '../utils/httpError.js';
+import { firstName } from '../utils/wording.js';
 
 export class ReviewController {
   static async submitReview(req: AuthenticatedRequest, res: Response) {
+    const { requestId, ...ratings } = req.body;
+    const request = await ServiceRequestModel.findOne({ _id: requestId, customerId: req.user!.id });
+    if (!request) throw new HttpError(404, 'Request not found');
+    if (!['COMPLETED', 'CLOSED'].includes(request.status) || !request.assignedMechanicId) {
+      throw new HttpError(409, 'You can rate the mechanic after the repair');
+    }
     try {
-      const { requestId, mechanicId, rating, comment } = req.body;
-
-      if (!requestId || !mechanicId || !rating) {
-        return ApiResponse.error(res, 'requestId, mechanicId, and rating are required', 400);
-      }
-
-      if (rating < 1 || rating > 5) {
-        return ApiResponse.error(res, 'Rating must be between 1 and 5', 400);
-      }
-
-      // Verify request is COMPLETED and belongs to this customer
-      const request = await ServiceRequestModel.findById(requestId);
-      if (!request) return ApiResponse.error(res, 'Service request not found', 404);
-      if (request.status !== 'COMPLETED') {
-        return ApiResponse.error(res, 'Can only review completed service requests', 400);
-      }
-      if (request.customerId.toString() !== req.user!.id) {
-        return ApiResponse.error(res, 'Access denied', 403);
-      }
-
       const review = await ReviewModel.create({
-        requestId: new mongoose.Types.ObjectId(requestId),
-        customerId: new mongoose.Types.ObjectId(req.user!.id),
-        mechanicId: new mongoose.Types.ObjectId(mechanicId),
-        rating,
-        comment,
+        ...ratings,
+        requestId,
+        customerId: req.user!.id,
+        mechanicId: request.assignedMechanicId, // always the mechanic who did the job
       });
-
-      // Recalculate mechanic's average rating
-      const allReviews = await ReviewModel.find({
-        mechanicId: new mongoose.Types.ObjectId(mechanicId),
-      });
-      const avgRating = allReviews.reduce((sum, r) => sum + r.rating, 0) / allReviews.length;
-      await UserModel.findByIdAndUpdate(mechanicId, {
-        avgRating: Math.round(avgRating * 10) / 10,
-        totalReviews: allReviews.length,
-      });
-
-      return ApiResponse.success(res, 'Review submitted', review, 201);
+      await refreshRating(request.assignedMechanicId);
+      return ApiResponse.success(res, 'Thank you for your review', review, 201);
     } catch (error: any) {
-      if (error.code === 11000) {
-        return ApiResponse.error(res, 'You have already reviewed this service request', 400);
-      }
-      return ApiResponse.error(res, error.message, 400);
+      if (error.code === 11000) throw new HttpError(409, 'You have already rated this repair');
+      throw error;
     }
   }
 
   static async getMechanicReviews(req: Request, res: Response) {
-    try {
-      const { mechanicId } = req.params;
+    const reviews = await ReviewModel.find({ mechanicId: req.params.mechanicId, isHidden: { $ne: true } })
+      .select('-reportedBy -reportReason -requestId')
+      .populate('customerId', 'name')
+      .sort({ createdAt: -1 })
+      .limit(100);
+    const avgRating = reviews.length
+      ? Math.round((reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length) * 10) / 10
+      : 0;
+    return ApiResponse.success(res, 'Reviews', {
+      reviews: reviews.map((review) => {
+        const json = review.toJSON() as any;
+        return { ...json, customerId: { name: firstName(json.customerId?.name) } };
+      }),
+      avgRating,
+      total: reviews.length,
+    });
+  }
 
-      const reviews = await ReviewModel.find({
-        mechanicId: new mongoose.Types.ObjectId(mechanicId),
-      })
-        .populate('customerId', 'name')
-        .sort({ createdAt: -1 });
-
-      const avgRating = reviews.length
-        ? Math.round((reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length) * 10) / 10
-        : 0;
-
-      return ApiResponse.success(res, 'Mechanic reviews', { reviews, avgRating, total: reviews.length });
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 500);
-    }
+  /** A mechanic can ask staff to look at an unfair or insulting review. It stays visible until they decide. */
+  static async reportReview(req: AuthenticatedRequest, res: Response) {
+    const result = await ReviewModel.updateOne(
+      { _id: req.params.id, mechanicId: req.user!.id, reportedBy: null },
+      { reportedBy: req.user!.id, reportReason: req.body.reason }
+    );
+    if (!result.modifiedCount) throw new HttpError(409, 'This review was already reported');
+    return ApiResponse.success(res, 'Our team will look at this review');
   }
 }

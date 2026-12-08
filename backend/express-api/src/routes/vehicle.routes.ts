@@ -1,37 +1,39 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { VehicleController } from '../controllers/vehicle.controller.js';
-import { authenticate } from '../middlewares/auth.middleware.js';
+import { VehicleController as C } from '../controllers/vehicle.controller.js';
 import { validate } from '../middlewares/validate.middleware.js';
+import { route } from '../utils/httpError.js';
 
 const router = Router();
+const nextYear = new Date().getFullYear() + 1;
 
-const addVehicleSchema = z.object({
-  make: z.string().min(1),
-  model: z.string().min(1),
-  year: z.number().int().min(1950).max(2030),
-  licensePlate: z.string().min(2),
-  vin: z.string().optional(),
-  mileage: z.number().nonnegative(),
-  fuelType: z.enum(['PETROL', 'DIESEL', 'ELECTRIC', 'HYBRID']),
+const fields = {
+  make: z.string().trim().min(1, 'Enter the make of the car').max(40),
+  model: z.string().trim().min(1, 'Enter the model of the car').max(60),
+  year: z.coerce.number().int().min(1950, 'Enter the year of the car').max(nextYear, 'Enter the year of the car'),
+  licensePlate: z.string().trim().min(2, 'Enter the registration number').max(20).transform((v) => v.toUpperCase()),
+  mileage: z.coerce.number().min(0).max(5_000_000),
+  fuelType: z.enum(['PETROL', 'DIESEL', 'ELECTRIC', 'HYBRID', 'CNG']),
+};
+const extras = {
+  vin: z.string().trim().max(30).optional(),
+  transmission: z.enum(['MANUAL', 'AUTOMATIC']).optional(),
+  photoId: z.string().length(24).nullable().optional(),
+  isDefault: z.boolean().optional(),
+};
+
+export const vehicleSchema = z.object({
+  ...fields,
+  ...extras,
+  mileage: fields.mileage.default(0),
+  fuelType: fields.fuelType.default('PETROL'),
 });
+const updateSchema = z.object(fields).partial().extend(extras);
 
-const updateVehicleSchema = z.object({
-  make: z.string().min(1).optional(),
-  model: z.string().min(1).optional(),
-  year: z.number().int().min(1950).max(2030).optional(),
-  licensePlate: z.string().min(2).optional(),
-  vin: z.string().optional(),
-  mileage: z.number().nonnegative().optional(),
-  fuelType: z.enum(['PETROL', 'DIESEL', 'ELECTRIC', 'HYBRID']).optional(),
-});
-
-router.use(authenticate);
-
-router.get('/', VehicleController.getVehicles);
-router.post('/', validate(addVehicleSchema), VehicleController.addVehicle);
-router.get('/:id', VehicleController.getVehicleById);
-router.patch('/:id', validate(updateVehicleSchema), VehicleController.updateVehicle);
-router.delete('/:id', VehicleController.deleteVehicle);
+router.get('/', route(C.getVehicles));
+router.post('/', validate(vehicleSchema), route(C.addVehicle));
+router.get('/:id', route(C.getVehicleById));
+router.patch('/:id', validate(updateSchema), route(C.updateVehicle));
+router.delete('/:id', route(C.deleteVehicle));
 
 export default router;

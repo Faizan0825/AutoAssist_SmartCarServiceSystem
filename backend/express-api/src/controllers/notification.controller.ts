@@ -1,36 +1,31 @@
 import { Response } from 'express';
 import mongoose from 'mongoose';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
-import { ApiResponse } from '../utils/apiResponse.js';
 import { NotificationModel } from '../models/notification.model.js';
+import { ApiResponse } from '../utils/apiResponse.js';
 
 export class NotificationController {
   static async listMyNotifications(req: AuthenticatedRequest, res: Response) {
-    try {
-      const notifications = await NotificationModel.find({
-        userId: new mongoose.Types.ObjectId(req.user!.id),
-      })
-        .sort({ createdAt: -1 })
-        .limit(50);
+    const before = typeof req.query.before === 'string' && mongoose.isValidObjectId(req.query.before) ? req.query.before : null;
+    const notifications = await NotificationModel.find({
+      userId: req.user!.id,
+      ...(before && { _id: { $lt: before } }),
+    })
+      .sort({ _id: -1 })
+      .limit(50);
+    return ApiResponse.success(res, 'Notifications', notifications);
+  }
 
-      return ApiResponse.success(res, 'Notifications', notifications);
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 500);
-    }
+  static async unreadCount(req: AuthenticatedRequest, res: Response) {
+    const count = await NotificationModel.countDocuments({ userId: req.user!.id, isRead: false });
+    return ApiResponse.success(res, 'Unread notifications', { count });
   }
 
   static async markRead(req: AuthenticatedRequest, res: Response) {
-    try {
-      await NotificationModel.updateMany(
-        {
-          userId: new mongoose.Types.ObjectId(req.user!.id),
-          isRead: false,
-        },
-        { isRead: true }
-      );
-      return ApiResponse.success(res, 'Notifications marked as read');
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 500);
-    }
+    await NotificationModel.updateMany(
+      { userId: req.user!.id, isRead: false, ...(req.params.id && { _id: req.params.id }) },
+      { isRead: true }
+    );
+    return ApiResponse.success(res, 'Marked as read');
   }
 }

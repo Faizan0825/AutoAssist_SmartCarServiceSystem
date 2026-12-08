@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { DiagnosisController } from '../controllers/diagnosis.controller.js';
-import { authenticate, authorize } from '../middlewares/auth.middleware.js';
+import { authenticate, requirePermission } from '../middlewares/auth.middleware.js';
 
 const router = Router();
 
@@ -16,9 +16,9 @@ router.post('/run', DiagnosisController.runDiagnosis);
 router.get('/history', DiagnosisController.getDiagnosisHistory);
 
 // ADMIN: create a new rule
-router.post('/rules', authorize(['ADMIN']), DiagnosisController.createRule);
+router.post('/rules', requirePermission('catalog.manage'), DiagnosisController.createRule);
 
 // ADMIN: update a rule
-router.patch('/rules/:id', authorize(['ADMIN']), DiagnosisController.updateRule);
+router.patch('/rules/:id', requirePermission('catalog.manage'), DiagnosisController.updateRule);
 
 export default router;

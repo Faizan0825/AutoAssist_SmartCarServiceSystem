@@ -1,11 +1,40 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
+const env = process.env;
+const list = (value?: string) => (value || '').split(',').map((v) => v.trim()).filter(Boolean);
+
 export const ENV = {
-  NODE_ENV: process.env.NODE_ENV || 'development',
-  PORT: Number(process.env.PORT) || 5000,
-  JWT_SECRET: process.env.JWT_SECRET || 'fallback_secret_key_autoassist',
-  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
-  MONGODB_URI: process.env.MONGODB_URI || 'mongodb://localhost:27017/autoassist_db',
-  ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',') : ['http://localhost:3000'],
+  NODE_ENV: env.NODE_ENV || 'development',
+  PORT: Number(env.PORT) || 5000,
+  JWT_SECRET: env.JWT_SECRET || 'development_only_secret',
+  AUDIT_SECRET: env.AUDIT_SECRET || env.JWT_SECRET || 'development_only_secret',
+  MONGODB_URI: env.MONGODB_URI || 'mongodb://localhost:27017/autoassist_db',
+  ALLOWED_ORIGINS: env.ALLOWED_ORIGINS ? list(env.ALLOWED_ORIGINS) : ['http://localhost:3000'],
+  /** How many proxies (load balancer, nginx) stand in front of the API; needed for correct rate limits. */
+  TRUST_PROXY: Number(env.TRUST_PROXY) || 0,
+  TEST_LIMIT_FACTOR: Number(env.TEST_LIMIT_FACTOR) || 1,
+
+  // Integrations: each one is switched on by its own credentials
+  GOOGLE_CLIENT_IDS: list(env.GOOGLE_CLIENT_IDS),
+  SMTP_URL: env.SMTP_URL || '',
+  MAIL_FROM: env.MAIL_FROM || 'AutoAssist <no-reply@localhost>',
+  TWILIO_ACCOUNT_SID: env.TWILIO_ACCOUNT_SID || '',
+  TWILIO_AUTH_TOKEN: env.TWILIO_AUTH_TOKEN || '',
+  TWILIO_FROM: env.TWILIO_FROM || '',
+  FIREBASE_SERVICE_ACCOUNT: env.FIREBASE_SERVICE_ACCOUNT || '',
 };
+
+const WEAK_SECRETS = ['development_only_secret', 'fallback_secret_key_autoassist', 'super_secret_jwt_key_autoassist_2026'];
+
+/** A production server must not start with development settings. */
+export function assertProductionConfig(): void {
+  if (ENV.NODE_ENV !== 'production') return;
+  const problems: string[] = [];
+  if (WEAK_SECRETS.includes(ENV.JWT_SECRET) || ENV.JWT_SECRET.length < 32) {
+    problems.push('JWT_SECRET must be a random value of at least 32 characters');
+  }
+  if (!env.MONGODB_URI) problems.push('MONGODB_URI is missing');
+  if (!env.ALLOWED_ORIGINS) problems.push('ALLOWED_ORIGINS is missing');
+  if (problems.length) throw new Error(`Configuration problems: ${problems.join('; ')}`);
+}

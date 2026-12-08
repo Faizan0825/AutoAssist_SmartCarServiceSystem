@@ -1,18 +1,26 @@
 import { Request, Response, NextFunction } from 'express';
-import { ZodSchema, ZodError } from 'zod';
-import { ApiResponse } from '../utils/apiResponse.js';
+import { ZodTypeAny } from 'zod';
 
-export function validate(schema: ZodSchema) {
-  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      req.body = await schema.parseAsync(req.body);
-      next();
-    } catch (error) {
-      if (error instanceof ZodError) {
-        ApiResponse.error(res, 'Validation error', 400, error.errors);
-        return;
-      }
-      next(error);
-    }
+/** Replaces the body with the checked version; problems go to the error handler. */
+export function validate(schema: ZodTypeAny) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    const result = schema.safeParse(req.body ?? {});
+    if (!result.success) return next(result.error);
+    req.body = result.data;
+    next();
   };
+}
+
+/** Refuses MongoDB operators in the body, for example {"email": {"$ne": null}}. */
+export function refuseOperators(req: Request, res: Response, next: NextFunction): void {
+  const hasOperator = (value: unknown): boolean =>
+    !!value &&
+    typeof value === 'object' &&
+    !Buffer.isBuffer(value) &&
+    Object.entries(value).some(([key, child]) => key.startsWith('$') || hasOperator(child));
+  if (hasOperator(req.body)) {
+    res.status(400).json({ success: false, message: 'Invalid data' });
+    return;
+  }
+  next();
 }

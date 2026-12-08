@@ -1,247 +1,269 @@
 import { Response } from 'express';
-import mongoose from 'mongoose';
+import { z } from 'zod';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
-import { ApiResponse } from '../utils/apiResponse.js';
-import { BidModel } from '../models/bid.model.js';
-import { ServiceRequestModel } from '../models/serviceRequest.model.js';
+import { BidModel, IBid } from '../models/bid.model.js';
+import { getSettings } from '../models/platformSettings.model.js';
+import { IServiceRequest, ServiceRequestModel } from '../models/serviceRequest.model.js';
 import { UserModel } from '../models/user.model.js';
-import { NotificationService, emitSocketEvent } from '../services/notification.service.js';
-import { RecommendationService } from '../services/recommendation.service.js';
+import { acceptOffer, announce, carName } from '../services/booking.service.js';
+import { notify } from '../services/notification.service.js';
+import { assertContactVerified, objectId, PUBLIC_MECHANIC_FIELDS } from '../services/profile.service.js';
+import { rankOffers } from '../services/recommendation.service.js';
+import { mechanicCanView, suits } from '../services/requestAccess.service.js';
+import { presentRequest, REQUEST_POPULATE } from '../services/requestView.service.js';
+import { ApiResponse } from '../utils/apiResponse.js';
+import { HttpError } from '../utils/httpError.js';
+import { maskContacts } from '../utils/phone.js';
+import { inTransaction } from '../utils/transaction.js';
 import { rupees } from '../utils/wording.js';
+
+const cost = z.coerce.number().int('Enter whole rupees').min(0).max(10_000_000).default(0);
+
+const offerFields = z.object({
+  laborCost: cost,
+  partsCost: cost,
+  inspectionFee: cost,
+  partsIncluded: z.boolean().default(true),
+  estimatedArrivalMinutes: z.coerce.number().int().min(1, 'Enter how soon you can arrive').max(1440),
+  estimatedCompletionMinutes: z.coerce.number().int().min(5).max(20_160).default(60),
+  acceptCustomerBudget: z.boolean().default(false),
+  note: z.string().trim().max(500).optional(),
+});
+export const submitBidSchema = offerFields.extend({ requestId: objectId });
+export const editBidSchema = offerFields;
+export const counterSchema = z.object({
+  amount: z.coerce.number().int('Enter whole rupees').min(1, 'Enter a price greater than zero').max(10_000_000),
+  note: z.string().trim().max(300).optional(),
+});
+
+/** The total is always added up here, so the parts and the total can't differ. */
+function priced(input: z.infer<typeof offerFields>, request: IServiceRequest) {
+  const { acceptCustomerBudget, ...data } = input;
+  if (acceptCustomerBudget) {
+    if (!request.offeredBudget) throw new HttpError(400, 'The customer did not offer a price');
+    Object.assign(data, { laborCost: request.offeredBudget, partsCost: 0, inspectionFee: 0 });
+  }
+  const totalCost = data.laborCost + data.partsCost + data.inspectionFee;
+  if (totalCost < 1) throw new HttpError(400, 'Enter a price greater than zero');
+  return {
+    ...data,
+    note: data.note && maskContacts(data.note),
+    totalCost,
+    acceptedCustomerBudget: totalCost === request.offeredBudget,
+  };
+}
+
+const OPEN_FILTER = () => ({
+  status: { $in: ['OPEN', 'BIDDING'] },
+  $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
+});
+
+/** Changes an open offer. Fails when the offer or the request was closed in the meantime. */
+async function changeOffer(filter: Record<string, unknown>, change: (bid: IBid) => Record<string, any>) {
+  return inTransaction(async (session) => {
+    const bid = await BidModel.findOne(filter).session(session);
+    if (!bid) throw new HttpError(404, 'Offer not found');
+    const request = await ServiceRequestModel.findOneAndUpdate(
+      { _id: bid.requestId, ...OPEN_FILTER() },
+      { updatedAt: new Date() },
+      { new: true, session }
+    );
+    if (!request) throw new HttpError(409, 'This request is no longer open');
+    if (bid.status !== 'PENDING') throw new HttpError(409, 'This offer is no longer open');
+    const updated = await BidModel.findByIdAndUpdate(bid._id, change(bid), { new: true, runValidators: true, session });
+    return { bid: updated!, before: bid, request };
+  });
+}
+
+/** Tells both sides to load the offer again. */
+const announceOffer = (bid: IBid, request: IServiceRequest) =>
+  announce({ _id: request._id, customerId: request.customerId, assignedMechanicId: bid.mechanicId, status: request.status }, 'bid_updated');
+
+const ids = (bid: IBid) => ({ requestId: bid.requestId.toString(), bidId: bid._id!.toString() });
+const history = (by: 'MECHANIC' | 'CUSTOMER', action: string, amount?: number, note?: string) => ({
+  negotiation: { by, action, amount, note, at: new Date() },
+});
+const nameOf = async (id: unknown) => (await UserModel.findById(id).select('name').lean())?.name || '';
+
+async function ownRequest(customerId: string, bidId: string) {
+  const bid = await BidModel.findById(bidId).select('requestId');
+  if (!bid || !(await ServiceRequestModel.exists({ _id: bid.requestId, customerId }))) {
+    throw new HttpError(404, 'Offer not found');
+  }
+}
 
 export class BidController {
   static async submitBid(req: AuthenticatedRequest, res: Response) {
-    try {
-      const {
-        requestId,
-        laborCost,
-        partsCost = 0,
-        inspectionFee = 0,
-        totalCost,
-        estimatedArrivalMinutes,
-        estimatedCompletionMinutes = 60,
-        acceptCustomerBudget = false,
-        note,
-      } = req.body;
-
-      const request = await ServiceRequestModel.findById(requestId);
-      if (!request) return ApiResponse.error(res, 'Service request not found', 404);
-      if (!['OPEN', 'BIDDING'].includes(request.status)) {
-        return ApiResponse.error(res, 'This job is no longer open for offers', 400);
-      }
-      if (request.expiresAt && new Date(request.expiresAt) < new Date()) {
-        return ApiResponse.error(res, 'The time for offers on this job is over', 400);
-      }
-
-      const existing = await BidModel.findOne({
-        requestId: new mongoose.Types.ObjectId(requestId),
-        mechanicId: new mongoose.Types.ObjectId(req.user!.id),
-      });
-      if (existing && existing.status !== 'REJECTED') {
-        return ApiResponse.error(res, 'You have already sent an offer for this job', 400);
-      }
-
-      const mechanic = await UserModel.findById(req.user!.id);
-      if (!mechanic?.isApproved) {
-        return ApiResponse.error(res, 'Your mechanic account must be approved by an admin before bidding', 403);
-      }
-
-      const finalTotal =
-        acceptCustomerBudget && request.offeredBudget
-          ? request.offeredBudget
-          : Number(totalCost) || Number(laborCost) + Number(partsCost) + Number(inspectionFee);
-
-      const finalLabor =
-        acceptCustomerBudget && request.offeredBudget
-          ? request.offeredBudget
-          : Number(laborCost);
-
-      if (!Number.isFinite(finalTotal) || finalTotal <= 0) {
-        return ApiResponse.error(res, 'Bid price must be greater than zero', 400);
-      }
-
-      // A mechanic whose offer was declined may send a new one while bidding is still open
-      if (existing) await existing.deleteOne();
-
-      const bid = await BidModel.create({
-        requestId: new mongoose.Types.ObjectId(requestId),
-        mechanicId: new mongoose.Types.ObjectId(req.user!.id),
-        laborCost: finalLabor,
-        partsCost: Number(partsCost) || 0,
-        inspectionFee: Number(inspectionFee) || 0,
-        totalCost: finalTotal,
-        estimatedArrivalMinutes: Number(estimatedArrivalMinutes),
-        estimatedCompletionMinutes: Number(estimatedCompletionMinutes) || 60,
-        acceptedCustomerBudget: !!acceptCustomerBudget,
-        note,
-        status: 'PENDING',
-      });
-
-      if (request.status === 'OPEN') {
-        await ServiceRequestModel.findByIdAndUpdate(requestId, { status: 'BIDDING' });
-      }
-
-      // Run Hybrid Recommendation Engine (Rule-based filtering + Weighted normalization + KNN similarity)
-      const rankedBids = await RecommendationService.rankBidsForRequest(requestId);
-      const createdPopulated = rankedBids.find((b) => b._id.toString() === bid._id.toString()) || bid;
-
-      // Broadcast real-time update to customer & request room
-      emitSocketEvent(`request_${requestId}`, 'bid_received', {
-        requestId,
-        bid: createdPopulated,
-        rankedBids,
-      });
-
-      await NotificationService.sendToUser({
-        userId: request.customerId.toString(),
-        title: acceptCustomerBudget ? 'A mechanic accepted your price' : 'New offer from a mechanic',
-        body: `${mechanic.name}: ${rupees(finalTotal)}, can arrive in ${estimatedArrivalMinutes} min.`,
-        type: 'BID_RECEIVED',
-        data: { requestId, bidId: bid._id.toString() },
-      });
-
-      return ApiResponse.success(res, 'Bid submitted successfully', createdPopulated, 201);
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 400);
+    const mechanicId = req.user!.id;
+    const { requestId, ...input } = req.body as z.infer<typeof submitBidSchema>;
+    const [mechanic, settings] = await Promise.all([UserModel.findById(mechanicId), getSettings()]);
+    if (!mechanic!.isApproved) throw new HttpError(403, 'You can send offers after your profile is approved');
+    if (!mechanic!.isAvailable) throw new HttpError(403, 'Go online to send offers');
+    if (mechanic!.activeJobs >= settings.maxActiveJobs) {
+      throw new HttpError(409, `You already have ${settings.maxActiveJobs} active jobs. Finish one first.`);
     }
+    await assertContactVerified(mechanicId);
+
+    const { bid, request } = await inTransaction(async (session) => {
+      // Writing to the request makes this wait for, or fail after, a booking made at the same moment
+      const request = await ServiceRequestModel.findOneAndUpdate(
+        { _id: requestId, ...OPEN_FILTER() },
+        { status: 'BIDDING' },
+        { new: true, session }
+      );
+      if (!request) throw new HttpError(409, 'This job is no longer open for offers');
+      if (await UserModel.exists({ _id: request.customerId, blockedUserIds: mechanicId })) {
+        throw new HttpError(403, 'This job is not available to you');
+      }
+      const existing = await BidModel.findOne({ requestId, mechanicId }).session(session);
+      if (!existing && (!suits(mechanic!, request) || !(await mechanicCanView(mechanicId, request)))) {
+        throw new HttpError(403, 'This job is outside your area or your kind of work');
+      }
+      if (existing?.status === 'PENDING') throw new HttpError(409, 'You have already sent an offer for this job');
+      const offer = priced(input, request);
+      // After a declined, withdrawn or expired offer a new one can be sent; the history stays
+      const bid = await BidModel.findOneAndUpdate(
+        { requestId, mechanicId },
+        {
+          ...offer,
+          status: 'PENDING',
+          $unset: { counterAmount: 1, counterNote: 1 },
+          $push: history('MECHANIC', 'OFFER', offer.totalCost, offer.note),
+        },
+        { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true, session }
+      );
+      return { bid: bid!, request };
+    });
+
+    announce(request, 'bid_received');
+    await notify(
+      request.customerId,
+      bid.acceptedCustomerBudget ? 'priceAccepted' : 'offerReceived',
+      { name: mechanic!.name, price: rupees(bid.totalCost), minutes: bid.estimatedArrivalMinutes },
+      ids(bid)
+    );
+    return ApiResponse.success(res, 'Your offer was sent', bid, 201);
   }
 
-  static async listBidsForRequest(req: AuthenticatedRequest, res: Response) {
-    try {
-      const { requestId } = req.params;
-      const request = await ServiceRequestModel.findById(requestId);
-      if (!request) return ApiResponse.error(res, 'Request not found', 404);
+  static async editBid(req: AuthenticatedRequest, res: Response) {
+    const current = await BidModel.findOne({ _id: req.params.bidId, mechanicId: req.user!.id }).select('requestId');
+    const open = current && (await ServiceRequestModel.findById(current.requestId));
+    if (!open) throw new HttpError(404, 'Offer not found');
+    const offer = priced(req.body, open);
+    const { bid, request } = await changeOffer({ _id: req.params.bidId, mechanicId: req.user!.id }, () => ({
+      ...offer,
+      $unset: { counterAmount: 1, counterNote: 1 },
+      $push: history('MECHANIC', 'OFFER', offer.totalCost, offer.note),
+    }));
+    announceOffer(bid, request);
+    await notify(request.customerId, 'offerChanged', { name: await nameOf(bid.mechanicId), price: rupees(bid.totalCost) }, ids(bid));
+    return ApiResponse.success(res, 'Your offer was changed', bid);
+  }
 
-      if (req.user!.role === 'CUSTOMER' && request.customerId.toString() !== req.user!.id) {
-        return ApiResponse.error(res, 'Access denied', 403);
+  static async withdrawBid(req: AuthenticatedRequest, res: Response) {
+    const { bid, request } = await changeOffer({ _id: req.params.bidId, mechanicId: req.user!.id }, () => ({
+      status: 'WITHDRAWN',
+      $unset: { counterAmount: 1, counterNote: 1 },
+      $push: history('MECHANIC', 'WITHDRAW'),
+    }));
+    announceOffer(bid, request);
+    await notify(request.customerId, 'offerWithdrawn', { name: await nameOf(bid.mechanicId) }, ids(bid));
+    return ApiResponse.success(res, 'Your offer was withdrawn', bid);
+  }
+
+  /** The customer suggests another price. The offer itself changes only when the mechanic agrees. */
+  static async counterOffer(req: AuthenticatedRequest, res: Response) {
+    const { amount } = req.body;
+    const note = req.body.note && maskContacts(req.body.note);
+    await ownRequest(req.user!.id, req.params.bidId);
+    const { bid, request } = await changeOffer({ _id: req.params.bidId }, (current) => {
+      if (amount === current.totalCost) throw new HttpError(400, 'This is already the price of the offer');
+      return { counterAmount: amount, counterNote: note, $push: history('CUSTOMER', 'COUNTER', amount, note) };
+    });
+    announceOffer(bid, request);
+    await notify(
+      bid.mechanicId,
+      'counterOffer',
+      { car: carName(request), price: rupees(amount), oldPrice: rupees(bid.totalCost) },
+      ids(bid)
+    );
+    return ApiResponse.success(res, 'Your price was sent to the mechanic', bid);
+  }
+
+  static async answerCounter(req: AuthenticatedRequest, res: Response) {
+    const { accept, amount } = req.body as { accept: boolean; amount: number };
+    const { bid, request } = await changeOffer({ _id: req.params.bidId, mechanicId: req.user!.id }, (current) => {
+      if (!current.counterAmount) throw new HttpError(409, 'There is no suggested price to answer');
+      if (current.counterAmount !== amount) {
+        throw new HttpError(409, 'The customer has changed the suggested price. Please check it again.');
       }
-
-      const ranked = await RecommendationService.rankBidsForRequest(requestId);
-      return ApiResponse.success(res, 'Bids for request', ranked);
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 500);
-    }
+      const clear = { $unset: { counterAmount: 1, counterNote: 1 } };
+      if (!accept) return { ...clear, $push: history('MECHANIC', 'DECLINE_COUNTER', current.totalCost) };
+      const fixed = current.partsCost + current.inspectionFee;
+      return {
+        ...clear,
+        totalCost: amount,
+        // The discount comes off the labour; when that is not enough, the price becomes one sum
+        ...(amount >= fixed ? { laborCost: amount - fixed } : { laborCost: amount, partsCost: 0, inspectionFee: 0 }),
+        $push: history('MECHANIC', 'ACCEPT_COUNTER', amount),
+      };
+    });
+    announceOffer(bid, request);
+    await notify(
+      request.customerId,
+      accept ? 'counterAccepted' : 'counterDeclined',
+      { name: await nameOf(bid.mechanicId), price: rupees(bid.totalCost) },
+      ids(bid)
+    );
+    return ApiResponse.success(res, accept ? 'You agreed to the new price' : 'The customer will be told', bid);
   }
 
   static async rejectBid(req: AuthenticatedRequest, res: Response) {
-    try {
-      const bid = await BidModel.findById(req.params.bidId);
-      if (!bid) return ApiResponse.error(res, 'Bid not found', 404);
-
-      const request = await ServiceRequestModel.findById(bid.requestId);
-      if (!request) return ApiResponse.error(res, 'Request not found', 404);
-      if (request.customerId.toString() !== req.user!.id && req.user!.role !== 'ADMIN') {
-        return ApiResponse.error(res, 'Only the request owner can reject a bid', 403);
-      }
-      if (bid.status !== 'PENDING') {
-        return ApiResponse.error(res, `Bid is already ${bid.status}`, 400);
-      }
-
-      bid.status = 'REJECTED';
-      await bid.save();
-
-      emitSocketEvent(`request_${bid.requestId.toString()}`, 'bid_updated', {
-        requestId: bid.requestId.toString(),
-        bidId: bid._id.toString(),
-        status: 'REJECTED',
-      });
-
-      return ApiResponse.success(res, 'Bid rejected', bid);
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 400);
-    }
+    await ownRequest(req.user!.id, req.params.bidId);
+    const { bid, request } = await changeOffer({ _id: req.params.bidId }, () => ({
+      status: 'REJECTED',
+      $unset: { counterAmount: 1, counterNote: 1 },
+      $push: history('CUSTOMER', 'DECLINE'),
+    }));
+    announceOffer(bid, request);
+    await notify(bid.mechanicId, 'offerDeclined', { car: carName(request) }, ids(bid));
+    return ApiResponse.success(res, 'Offer declined', bid);
   }
 
   static async acceptBid(req: AuthenticatedRequest, res: Response) {
-    try {
-      const { bidId } = req.body;
-      if (!bidId) return ApiResponse.error(res, 'bidId is required', 400);
+    const { bid, request } = await acceptOffer(req.user!.id, req.body.bidId, req.body.expectedTotal);
+    const populated = await ServiceRequestModel.findById(request._id).populate(REQUEST_POPULATE);
+    return ApiResponse.success(res, 'Mechanic booked', { bid, request: presentRequest(populated!, req.user!) });
+  }
 
-      const existingBid = await BidModel.findById(bidId);
-      if (!existingBid) return ApiResponse.error(res, 'Bid not found', 404);
-
-      const request = await ServiceRequestModel.findById(existingBid.requestId);
-      if (!request) return ApiResponse.error(res, 'Request not found', 404);
-      if (request.customerId.toString() !== req.user!.id) {
-        return ApiResponse.error(res, 'Only the customer who created this request can accept bids', 403);
-      }
-
-      // Atomic lock on ServiceRequest so only ONE mechanic can ever win a request
-      const lockedRequest = await ServiceRequestModel.findOneAndUpdate(
-        { _id: existingBid.requestId, status: { $in: ['OPEN', 'BIDDING'] } },
-        {
-          status: 'ASSIGNED',
-          assignedMechanicId: existingBid.mechanicId,
-          estimatedCost: existingBid.totalCost,
-        },
-        { new: true }
-      );
-
-      if (!lockedRequest) {
-        return ApiResponse.error(res, 'A bid has already been accepted or request is closed', 409);
-      }
-
-      // Atomically mark chosen bid ACCEPTED and reject all other bids
-      const acceptedBid = await BidModel.findOneAndUpdate(
-        { _id: existingBid._id, status: 'PENDING' },
-        { status: 'ACCEPTED' },
-        { new: true }
-      );
-
-      await BidModel.updateMany(
-        { requestId: existingBid.requestId, _id: { $ne: existingBid._id } },
-        { status: 'REJECTED' }
-      );
-
-      emitSocketEvent(`request_${existingBid.requestId.toString()}`, 'bid_accepted', {
-        requestId: existingBid.requestId.toString(),
-        acceptedBidId: existingBid._id.toString(),
-        assignedMechanicId: existingBid.mechanicId.toString(),
-        status: 'ASSIGNED',
-      });
-      // Let every mechanic's request list drop this job
-      emitSocketEvent('mechanics_pool', 'request_updated', {
-        requestId: existingBid.requestId.toString(),
-        status: 'ASSIGNED',
-      });
-
-      await Promise.all([
-        NotificationService.sendToUser({
-          userId: existingBid.mechanicId.toString(),
-          title: 'You got the job',
-          body: `The customer accepted your offer of ${rupees(existingBid.totalCost)}. Open the job to call them or get directions.`,
-          type: 'BID_ACCEPTED',
-          data: { requestId: existingBid.requestId.toString(), bidId: existingBid._id.toString() },
-        }),
-        NotificationService.sendToUser({
-          userId: request.customerId.toString(),
-          title: 'Mechanic booked',
-          body: `Agreed price: ${rupees(existingBid.totalCost)}. You can now call or message the mechanic.`,
-          type: 'BID_ACCEPTED',
-          data: { requestId: existingBid.requestId.toString(), bidId: existingBid._id.toString() },
-        }),
-      ]);
-
-      return ApiResponse.success(res, 'Bid accepted atomically. Mechanic assigned.', {
-        bid: acceptedBid,
-        request: lockedRequest,
-      });
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 500);
+  /** Customers and staff see all offers, mechanics only their own. */
+  static async listBidsForRequest(req: AuthenticatedRequest, res: Response) {
+    const user = req.user!;
+    const request = await ServiceRequestModel.findById(req.params.requestId);
+    if (!request || (user.role === 'CUSTOMER' && request.customerId.toString() !== user.id)) {
+      throw new HttpError(404, 'Request not found');
     }
+    const bids = await BidModel.find({
+      requestId: request._id,
+      ...(user.role === 'MECHANIC' && { mechanicId: user.id }),
+    }).populate('mechanicId', `${PUBLIC_MECHANIC_FIELDS} location`);
+    return ApiResponse.success(res, 'Offers', await rankOffers(request, bids));
   }
 
   static async getMyBids(req: AuthenticatedRequest, res: Response) {
-    try {
-      const bids = await BidModel.find({
-        mechanicId: new mongoose.Types.ObjectId(req.user!.id),
-      })
-        .populate('requestId', 'serviceCategory carModelName description status address offeredBudget isEmergency createdAt expiresAt')
-        .sort({ createdAt: -1 });
-
-      return ApiResponse.success(res, 'My bids', bids);
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 500);
-    }
+    const bids = await BidModel.find({ mechanicId: req.user!.id })
+      .populate({ path: 'requestId', populate: REQUEST_POPULATE })
+      .sort({ updatedAt: -1 })
+      .limit(200);
+    return ApiResponse.success(
+      res,
+      'My offers',
+      bids
+        .filter((bid) => bid.requestId)
+        .map((bid) => ({
+          ...(bid.toJSON() as any),
+          requestId: presentRequest(bid.requestId as unknown as IServiceRequest, req.user!),
+        }))
+    );
   }
 }

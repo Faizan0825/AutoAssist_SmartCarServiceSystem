@@ -1,0 +1,24 @@
+// Loads every model, so that all indexes exist before the API accepts requests
+import './activityLog.model.js';
+import './bid.model.js';
+import './chatMessage.model.js';
+import './complaint.model.js';
+import './counter.model.js';
+import './diagnosisRule.model.js';
+import './diagnosisSession.model.js';
+import './notification.model.js';
+import './otp.model.js';
+import './partOrder.model.js';
+import './payment.model.js';
+import './platformSettings.model.js';
+import './repairHistory.model.js';
+import './review.model.js';
+import './serviceArea.model.js';
+import './serviceBooking.model.js';
+import './serviceCategory.model.js';
+import './serviceRequest.model.js';
+import './session.model.js';
+import './sparePart.model.js';
+import './storedFile.model.js';
+import './user.model.js';
+import './vehicle.model.js';

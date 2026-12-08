@@ -1,24 +1,35 @@
 import { Router } from 'express';
-import { BidController } from '../controllers/bid.controller.js';
-import { authenticate, authorize } from '../middlewares/auth.middleware.js';
+import { z } from 'zod';
+import { BidController as C, counterSchema, editBidSchema, submitBidSchema } from '../controllers/bid.controller.js';
+import { authorize } from '../middlewares/auth.middleware.js';
+import { validate } from '../middlewares/validate.middleware.js';
+import { objectId } from '../services/profile.service.js';
+import { route } from '../utils/httpError.js';
 
 const router = Router();
+const customer = authorize(['CUSTOMER']);
+const mechanic = authorize(['MECHANIC']);
 
-router.use(authenticate);
+router.get('/my', mechanic, route(C.getMyBids));
+router.get('/request/:requestId', route(C.listBidsForRequest));
 
-// MECHANIC: submit a bid
-router.post('/', authorize(['MECHANIC']), BidController.submitBid);
+router.post('/', mechanic, validate(submitBidSchema), route(C.submitBid));
+router.patch('/:bidId', mechanic, validate(editBidSchema), route(C.editBid));
+router.post('/:bidId/withdraw', mechanic, route(C.withdrawBid));
+router.post(
+  '/:bidId/counter/answer',
+  mechanic,
+  validate(z.object({ accept: z.boolean(), amount: z.number().int() })),
+  route(C.answerCounter)
+);
 
-// MECHANIC: view my bids
-router.get('/my', BidController.getMyBids);
-
-// Get all bids for a request
-router.get('/request/:requestId', BidController.listBidsForRequest);
-
-// CUSTOMER: accept a bid atomically
-router.post('/accept', authorize(['CUSTOMER']), BidController.acceptBid);
-
-// CUSTOMER: reject a specific bid
-router.patch('/:bidId/reject', authorize(['CUSTOMER', 'ADMIN']), BidController.rejectBid);
+router.post(
+  '/accept',
+  customer,
+  validate(z.object({ bidId: objectId, expectedTotal: z.number().int().optional() })),
+  route(C.acceptBid)
+);
+router.post('/:bidId/counter', customer, validate(counterSchema), route(C.counterOffer));
+router.patch('/:bidId/reject', customer, route(C.rejectBid));
 
 export default router;

@@ -4,9 +4,46 @@ export type ServiceRequestStatus =
   | 'OPEN'
   | 'BIDDING'
   | 'ASSIGNED'
+  | 'CONFIRMED'
+  | 'EN_ROUTE'
+  | 'ARRIVED'
+  | 'INSPECTION'
   | 'IN_PROGRESS'
   | 'COMPLETED'
-  | 'CANCELLED';
+  | 'CLOSED'
+  | 'CANCELLED'
+  | 'EXPIRED'
+  | 'DISPUTED'
+  | 'REFUNDED';
+
+export const REQUEST_STATUSES: ServiceRequestStatus[] = [
+  'OPEN', 'BIDDING', 'ASSIGNED', 'CONFIRMED', 'EN_ROUTE', 'ARRIVED', 'INSPECTION',
+  'IN_PROGRESS', 'COMPLETED', 'CLOSED', 'CANCELLED', 'EXPIRED', 'DISPUTED', 'REFUNDED',
+];
+/** Booked and not finished: the mechanic is busy with it. */
+export const ACTIVE_JOB_STATUSES: ServiceRequestStatus[] = [
+  'ASSIGNED', 'CONFIRMED', 'EN_ROUTE', 'ARRIVED', 'INSPECTION', 'IN_PROGRESS',
+];
+
+export interface IPriceRevision {
+  _id: mongoose.Types.ObjectId;
+  previousTotal: number;
+  laborCost: number;
+  partsCost: number;
+  newTotal: number;
+  reason: string;
+  photoIds: mongoose.Types.ObjectId[];
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+  createdAt: Date;
+  answeredAt?: Date;
+}
+
+export interface IStatusChange {
+  status: string;
+  at: Date;
+  byId?: mongoose.Types.ObjectId;
+  note?: string;
+}
 
 export interface IServiceRequest extends Document {
   customerId: mongoose.Types.ObjectId;
@@ -23,6 +60,35 @@ export interface IServiceRequest extends Document {
   contactPhone?: string;
   carStarts?: 'YES' | 'SOMETIMES' | 'NO';
   status: ServiceRequestStatus;
+  requestNumber?: string;
+  area?: string;
+  landmark?: string;
+  canDrive?: boolean;
+  urgency: 'NORMAL' | 'URGENT';
+  attachmentIds: mongoose.Types.ObjectId[];
+  mechanicsNotified: number;
+  acceptedBidId?: mongoose.Types.ObjectId;
+  bookedAt?: Date;
+  originalPrice?: number;
+  /** What the customer has agreed to pay so far; only changes when the customer approves a revision. */
+  agreedPrice?: number;
+  agreedScope?: string;
+  commissionPercent?: number;
+  serviceFee?: number;
+  /** The customer tells this code to the mechanic on arrival. */
+  startCode?: string;
+  startCodeAttempts: number;
+  priceRevisions: mongoose.Types.DocumentArray<IPriceRevision>;
+  statusHistory: IStatusChange[];
+  statusBeforeDispute?: ServiceRequestStatus;
+  beforePhotoIds: mongoose.Types.ObjectId[];
+  afterPhotoIds: mongoose.Types.ObjectId[];
+  mechanicLocation?: { coordinates: number[]; at: Date };
+  completedAt?: Date;
+  /** The mechanic's feedback about the customer; only staff can see it. */
+  customerFeedback?: { rating: number; comment?: string };
+  cancelReason?: string;
+  cancelledBy?: mongoose.Types.ObjectId;
   assignedMechanicId?: mongoose.Types.ObjectId;
   scheduledDate?: Date;
   estimatedCost?: number;
@@ -59,11 +125,68 @@ const ServiceRequestSchema = new Schema<IServiceRequest>(
     carStarts: { type: String, enum: ['YES', 'SOMETIMES', 'NO'] },
     status: {
       type: String,
-      enum: ['OPEN', 'BIDDING', 'ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'],
+      enum: REQUEST_STATUSES,
       default: 'OPEN',
       index: true,
     },
-    assignedMechanicId: { type: Schema.Types.ObjectId, ref: 'User' },
+    requestNumber: { type: String },
+    area: { type: String, trim: true, maxlength: 120 },
+    landmark: { type: String, trim: true, maxlength: 200 },
+    canDrive: { type: Boolean },
+    urgency: { type: String, enum: ['NORMAL', 'URGENT'], default: 'NORMAL' },
+    attachmentIds: { type: [Schema.Types.ObjectId], ref: 'StoredFile', default: [] },
+    mechanicsNotified: { type: Number, default: 0 },
+    acceptedBidId: { type: Schema.Types.ObjectId, ref: 'Bid' },
+    bookedAt: { type: Date },
+    originalPrice: { type: Number },
+    agreedPrice: { type: Number },
+    agreedScope: { type: String },
+    commissionPercent: { type: Number },
+    serviceFee: { type: Number },
+    startCode: { type: String, select: false },
+    startCodeAttempts: { type: Number, default: 0 },
+    priceRevisions: {
+      type: [
+        new Schema<IPriceRevision>({
+          previousTotal: { type: Number, required: true },
+          laborCost: { type: Number, required: true, min: 0 },
+          partsCost: { type: Number, required: true, min: 0 },
+          newTotal: { type: Number, required: true },
+          reason: { type: String, required: true, trim: true, maxlength: 1000 },
+          photoIds: { type: [Schema.Types.ObjectId], default: [] },
+          status: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'], default: 'PENDING' },
+          createdAt: { type: Date, default: Date.now },
+          answeredAt: { type: Date },
+        }),
+      ],
+      default: [],
+    },
+    statusHistory: {
+      type: [
+        {
+          _id: false,
+          status: { type: String, required: true },
+          at: { type: Date, default: Date.now },
+          byId: { type: Schema.Types.ObjectId, ref: 'User' },
+          note: String,
+        },
+      ],
+      default: [],
+    },
+    statusBeforeDispute: { type: String, enum: REQUEST_STATUSES },
+    beforePhotoIds: { type: [Schema.Types.ObjectId], default: [] },
+    afterPhotoIds: { type: [Schema.Types.ObjectId], default: [] },
+    mechanicLocation: {
+      type: new Schema({ coordinates: { type: [Number], required: true }, at: { type: Date, required: true } }, { _id: false }),
+    },
+    completedAt: { type: Date },
+    customerFeedback: {
+      type: new Schema({ rating: { type: Number, min: 1, max: 5, required: true }, comment: String }, { _id: false }),
+      select: false,
+    },
+    cancelReason: { type: String, trim: true, maxlength: 500 },
+    cancelledBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    assignedMechanicId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
     scheduledDate: { type: Date },
     estimatedCost: { type: Number },
     finalCost: { type: Number },
@@ -88,6 +211,9 @@ const ServiceRequestSchema = new Schema<IServiceRequest>(
 );
 
 ServiceRequestSchema.index({ location: '2dsphere' });
+ServiceRequestSchema.index({ requestNumber: 1 }, { unique: true, sparse: true });
+ServiceRequestSchema.index({ status: 1, expiresAt: 1 });
+ServiceRequestSchema.index({ createdAt: -1 });
 
 export const ServiceRequestModel: Model<IServiceRequest> =
   mongoose.models.ServiceRequest ||

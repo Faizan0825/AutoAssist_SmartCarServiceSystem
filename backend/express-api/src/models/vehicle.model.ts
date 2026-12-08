@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
-export type FuelType = 'PETROL' | 'DIESEL' | 'ELECTRIC' | 'HYBRID';
+export type FuelType = 'PETROL' | 'DIESEL' | 'ELECTRIC' | 'HYBRID' | 'CNG';
 
 export interface IVehicle extends Omit<Document, 'model'> {
   userId: mongoose.Types.ObjectId;
@@ -11,6 +11,10 @@ export interface IVehicle extends Omit<Document, 'model'> {
   vin?: string;
   mileage: number;
   fuelType: FuelType;
+  transmission?: 'MANUAL' | 'AUTOMATIC';
+  photoId?: mongoose.Types.ObjectId;
+  isDefault: boolean;
+  isDeleted: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -26,9 +30,14 @@ const VehicleSchema = new Schema<IVehicle>(
     mileage: { type: Number, required: true, default: 0 },
     fuelType: {
       type: String,
-      enum: ['PETROL', 'DIESEL', 'ELECTRIC', 'HYBRID'],
+      enum: ['PETROL', 'DIESEL', 'ELECTRIC', 'HYBRID', 'CNG'],
       default: 'PETROL',
     },
+    transmission: { type: String, enum: ['MANUAL', 'AUTOMATIC'] },
+    photoId: { type: Schema.Types.ObjectId, ref: 'StoredFile' },
+    isDefault: { type: Boolean, default: false },
+    // Old requests and invoices still refer to a removed car
+    isDeleted: { type: Boolean, default: false },
   },
   {
     timestamps: true,

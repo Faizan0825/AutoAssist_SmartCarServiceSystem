@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { SparePartsController } from '../controllers/spareParts.controller.js';
-import { authenticate, authorize } from '../middlewares/auth.middleware.js';
+import { authenticate as signedIn, limitStaff, requirePermission } from '../middlewares/auth.middleware.js';
 
 const router = Router();
+const authenticate = [signedIn, limitStaff];
 
 // Protected specific routes (must be before /:id)
 router.get('/my/listings', authenticate, SparePartsController.getMyListings);
-router.get('/orders/all', authenticate, authorize(['ADMIN']), SparePartsController.getAllOrders);
+router.get('/orders/all', authenticate, requirePermission('requests.read'), SparePartsController.getAllOrders);
 router.get('/orders/my', authenticate, SparePartsController.getMyOrders);
 router.get('/orders/:orderId', authenticate, SparePartsController.getOrderById);
 router.patch('/orders/:orderId/status', authenticate, SparePartsController.updateOrderStatus);

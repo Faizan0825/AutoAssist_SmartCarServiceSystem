@@ -1,65 +1,38 @@
-import express, { Application } from 'express';
 import cors from 'cors';
+import express, { Application } from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { ENV } from './config/environment.js';
-import apiRouter from './routes/index.js';
 import { errorHandler } from './middlewares/error.middleware.js';
+import { apiLimit } from './middlewares/rateLimit.middleware.js';
+import { refuseOperators } from './middlewares/validate.middleware.js';
+import apiRouter from './routes/index.js';
+import { HttpError } from './utils/httpError.js';
+
+/** The mobile app sends no origin. During development every page on this computer is allowed. */
+export const isAllowedOrigin = (origin?: string): boolean =>
+  !origin ||
+  ENV.ALLOWED_ORIGINS.includes(origin) ||
+  (ENV.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
 
 export function createApp(): Application {
   const app = express();
+  app.set('trust proxy', ENV.TRUST_PROXY);
+  // Query values are always text, so they can't carry database operators
+  app.set('query parser', 'simple');
 
-  // Security and utilities
   app.use(helmet());
-  app.use(
-    cors({
-      origin: (origin, callback) => {
-        // Allow mobile apps (which may send no origin header) or listed origins
-        if (!origin || ENV.ALLOWED_ORIGINS.includes(origin) || origin.startsWith('http://localhost:')) {
-          callback(null, true);
-        } else {
-          callback(null, true); // Dev relaxed
-        }
-      },
-      credentials: true,
-    })
-  );
+  app.use(cors({ origin: (origin, done) => done(null, isAllowedOrigin(origin)), exposedHeaders: ['Content-Disposition'] }));
+  if (ENV.NODE_ENV !== 'test') app.use(morgan(ENV.NODE_ENV === 'development' ? 'dev' : 'combined'));
+  app.use('/api/v1', apiLimit);
+  app.use(express.json({ limit: '3mb' })); // the website sends up to three small photos inside a request
+  app.use(refuseOperators);
 
-  app.use(express.json({ limit: '3mb' })); // service requests carry up to 3 compressed photos
-  app.use(express.urlencoded({ extended: true }));
-  app.use(morgan(ENV.NODE_ENV === 'development' ? 'dev' : 'combined'));
-
-  // Root API Info Route
   app.get('/', (_req, res) => {
-    res.json({
-      status: 'ok',
-      service: 'AUTO ASSIST SMART CAR SERVICE SYSTEM — Express API',
-      version: '2.0',
-      webPortal: 'http://localhost:3000',
-      healthCheck: 'http://localhost:5000/api/v1/health',
-      endpoints: [
-        '/api/v1/auth',
-        '/api/v1/vehicles',
-        '/api/v1/services',
-        '/api/v1/diagnosis',
-        '/api/v1/requests',
-        '/api/v1/bids',
-        '/api/v1/repair-history',
-        '/api/v1/parts',
-        '/api/v1/reviews',
-        '/api/v1/chat',
-        '/api/v1/complaints',
-        '/api/v1/notifications',
-        '/api/v1/admin',
-      ],
-    });
+    res.json({ status: 'ok', service: 'AutoAssist API', version: '3.0', health: '/api/v1/health' });
   });
-
-  // Main API Router
   app.use('/api/v1', apiRouter);
-
-  // Centralized Error Handling
+  app.use((_req, _res, next) => next(new HttpError(404, 'Not found')));
   app.use(errorHandler);
-
   return app;
 }

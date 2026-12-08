@@ -7,6 +7,8 @@ export interface IActivityLog extends Document {
   targetType: string;
   targetId?: string;
   details?: string;
+  previousHash: string;
+  hash: string;
   createdAt: Date;
 }
 
@@ -18,6 +20,8 @@ const ActivityLogSchema = new Schema<IActivityLog>(
     targetType: { type: String, required: true },
     targetId: { type: String },
     details: { type: String },
+    previousHash: { type: String, default: '' },
+    hash: { type: String, default: '' },
   },
   {
     timestamps: true,
@@ -31,6 +35,13 @@ const ActivityLogSchema = new Schema<IActivityLog>(
     },
   }
 );
+
+// Entries can only be added
+for (const operation of ['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete', 'replaceOne'] as const) {
+  ActivityLogSchema.pre(operation as any, () => {
+    throw new Error('The audit log cannot be changed');
+  });
+}
 
 export const ActivityLogModel: Model<IActivityLog> =
   mongoose.models.ActivityLog || mongoose.model<IActivityLog>('ActivityLog', ActivityLogSchema);

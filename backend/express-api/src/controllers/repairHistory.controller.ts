@@ -6,18 +6,6 @@ import { RepairHistoryModel } from '../models/repairHistory.model.js';
 import { VehicleModel } from '../models/vehicle.model.js';
 
 export class RepairHistoryController {
-  static async createRepairRecord(req: AuthenticatedRequest, res: Response) {
-    try {
-      const record = await RepairHistoryModel.create({
-        ...req.body,
-        mechanicId: req.user!.role === 'MECHANIC' ? new mongoose.Types.ObjectId(req.user!.id) : req.body.mechanicId,
-      });
-      return ApiResponse.success(res, 'Repair record created', record, 201);
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 400);
-    }
-  }
-
   static async getMyRepairHistory(req: AuthenticatedRequest, res: Response) {
     try {
       const filter: any = {};
@@ -29,8 +17,8 @@ export class RepairHistoryController {
 
       const records = await RepairHistoryModel.find(filter)
         .populate('vehicleId', 'make model year licensePlate')
-        .populate('mechanicId', 'name phone')
-        .populate('customerId', 'name email')
+        .populate('mechanicId', 'name')
+        .populate('customerId', 'name')
         .sort({ serviceDate: -1 });
 
       return ApiResponse.success(res, 'Repair history', records);
@@ -43,7 +31,7 @@ export class RepairHistoryController {
     try {
       const { vehicleId } = req.params;
 
-      if (req.user!.role === 'CUSTOMER') {
+      if (req.user!.role !== 'ADMIN') {
         const vehicle = await VehicleModel.findById(vehicleId);
         if (!vehicle) return ApiResponse.error(res, 'Vehicle not found', 404);
         if (vehicle.userId.toString() !== req.user!.id) {
@@ -54,7 +42,7 @@ export class RepairHistoryController {
       const records = await RepairHistoryModel.find({
         vehicleId: new mongoose.Types.ObjectId(vehicleId),
       })
-        .populate('mechanicId', 'name phone avgRating')
+        .populate('mechanicId', 'name avgRating')
         .sort({ serviceDate: -1 });
 
       // Simple price comparison within same category

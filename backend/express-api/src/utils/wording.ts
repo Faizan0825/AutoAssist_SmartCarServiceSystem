@@ -1,16 +1,13 @@
-const CATEGORY_NAMES: Record<string, string> = {
-  ENGINE_DIAGNOSTIC: 'Engine',
-  BRAKE_SERVICE: 'Brakes',
-  BATTERY_REPLACEMENT: 'Battery',
-  AC_SERVICE: 'AC and cooling',
-  ROUTINE_MAINTENANCE: 'Oil and service',
-  WHEEL_ALIGNMENT: 'Tyres and wheels',
-  EMERGENCY_ROADSIDE_ASSISTANCE: 'Roadside help',
-  OTHER: 'Other problem',
+let names: Record<string, string> = {};
+
+export const setCategoryNames = (next: Record<string, string>) => {
+  names = next;
 };
 
 /** Category name as people should read it in notifications. */
 export const categoryName = (category: string): string =>
-  CATEGORY_NAMES[category] || category.replace(/_/g, ' ').toLowerCase();
+  names[category] || category.replace(/_/g, ' ').toLowerCase();
 
 export const rupees = (amount: number): string => `Rs. ${amount.toLocaleString('en-US')}`;
+
+export const firstName = (name?: string): string => (name || '').trim().split(/\s+/)[0] || 'Customer';

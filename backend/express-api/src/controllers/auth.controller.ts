@@ -1,142 +1,166 @@
 import { Request, Response } from 'express';
-import { AuthService } from '../services/auth.service.js';
+import bcrypt from 'bcryptjs';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
+import { ReviewModel } from '../models/review.model.js';
+import { ACTIVE_JOB_STATUSES, ServiceRequestModel } from '../models/serviceRequest.model.js';
+import { UserModel } from '../models/user.model.js';
+import { AuthService } from '../services/auth.service.js';
+import { checkCode, sendCode } from '../services/otp.service.js';
+import { PUBLIC_MECHANIC_FIELDS, submitVerification, updateProfile } from '../services/profile.service.js';
 import { ApiResponse } from '../utils/apiResponse.js';
+import { HttpError } from '../utils/httpError.js';
+import { firstName } from '../utils/wording.js';
 
 export class AuthController {
   static async register(req: Request, res: Response) {
-    try {
-      const result = await AuthService.register(req.body);
-      return ApiResponse.success(res, 'User registered successfully', result, 201);
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 400);
-    }
+    const { acceptedTerms: _, ...data } = req.body;
+    return ApiResponse.success(res, 'Account created', await AuthService.register(data), 201);
   }
 
   static async login(req: Request, res: Response) {
-    try {
-      const result = await AuthService.login(req.body);
-      return ApiResponse.success(res, 'Login successful', result);
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 401);
-    }
+    return ApiResponse.success(res, 'Signed in', await AuthService.login(req.body));
+  }
+
+  static async google(req: Request, res: Response) {
+    return ApiResponse.success(res, 'Google account checked', await AuthService.googleSignIn(req.body));
   }
 
   static async refresh(req: Request, res: Response) {
-    try {
-      const { refreshToken } = req.body;
-      const result = await AuthService.refresh(refreshToken);
-      return ApiResponse.success(res, 'Token refreshed', result);
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 401);
-    }
+    return ApiResponse.success(res, 'Token refreshed', await AuthService.refresh(req.body.refreshToken));
   }
 
   static async logout(req: AuthenticatedRequest, res: Response) {
-    try {
-      await AuthService.logout(req.user!.id);
-      return ApiResponse.success(res, 'Logged out successfully');
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 400);
-    }
+    await AuthService.logout(req.user!.id, req.user!.sessionId);
+    return ApiResponse.success(res, 'Signed out');
   }
 
   static async forgotPassword(req: Request, res: Response) {
-    try {
-      const result = await AuthService.forgotPassword(req.body.email);
-      return ApiResponse.success(res, 'If an account exists, a password reset token has been generated', result);
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 400);
-    }
+    const result = await AuthService.forgotPassword(req.body.email);
+    return ApiResponse.success(res, 'If this account exists, we have sent a code to its email address', result);
   }
 
   static async resetPassword(req: Request, res: Response) {
-    try {
-      const { email, token, newPassword } = req.body;
-      const result = await AuthService.resetPassword(email, token, newPassword);
-      return ApiResponse.success(res, 'Password reset successfully', result);
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 400);
-    }
+    await AuthService.resetPassword(req.body.email, req.body.token, req.body.newPassword);
+    return ApiResponse.success(res, 'Your password was changed. Please sign in.');
+  }
+
+  static async changePassword(req: AuthenticatedRequest, res: Response) {
+    const { newPassword, currentPassword } = req.body;
+    await AuthService.changePassword(req.user!.id, req.user!.sessionId, newPassword, currentPassword);
+    return ApiResponse.success(res, 'Your password was changed');
+  }
+
+  static async sendVerificationCode(req: AuthenticatedRequest, res: Response) {
+    const user = (await UserModel.findById(req.user!.id))!;
+    const isEmail = req.body.channel === 'EMAIL';
+    if (isEmail ? user.emailVerified : user.phoneVerified) throw new HttpError(409, 'This is already confirmed');
+    const result = await sendCode(
+      user._id.toString(),
+      isEmail ? 'VERIFY_EMAIL' : 'VERIFY_PHONE',
+      isEmail ? user.email : user.phone
+    );
+    return ApiResponse.success(res, 'Code sent', result);
+  }
+
+  static async verifyCode(req: AuthenticatedRequest, res: Response) {
+    const user = (await UserModel.findById(req.user!.id))!;
+    const isEmail = req.body.channel === 'EMAIL';
+    const target = isEmail ? user.email : user.phone;
+    await checkCode(user._id.toString(), isEmail ? 'VERIFY_EMAIL' : 'VERIFY_PHONE', target, req.body.code);
+    const updated = await UserModel.findOneAndUpdate(
+      // The number could have been changed in the meantime
+      { _id: user._id, ...(isEmail ? { email: target } : { phone: target }) },
+      isEmail ? { emailVerified: true } : { phoneVerified: true },
+      { new: true }
+    );
+    if (!updated) throw new HttpError(409, 'Please ask for a new code');
+    return ApiResponse.success(res, 'Confirmed', updated);
   }
 
   static async saveFcmToken(req: AuthenticatedRequest, res: Response) {
-    try {
-      const { fcmToken } = req.body;
-      if (!fcmToken) return ApiResponse.error(res, 'fcmToken is required', 400);
-      await AuthService.saveFcmToken(req.user!.id, fcmToken);
-      return ApiResponse.success(res, 'FCM token saved');
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 400);
-    }
+    // A phone belongs to whoever signed in on it last
+    await UserModel.updateMany({ fcmToken: req.body.fcmToken }, { $unset: { fcmToken: 1 } });
+    await UserModel.updateOne({ _id: req.user!.id }, { fcmToken: req.body.fcmToken });
+    return ApiResponse.success(res, 'Push notifications are on');
   }
 
   static async getProfile(req: AuthenticatedRequest, res: Response) {
-    try {
-      const { UserModel } = await import('../models/user.model.js');
-      const user = await UserModel.findById(req.user!.id);
-      if (!user) return ApiResponse.error(res, 'User not found', 404);
-      return ApiResponse.success(res, 'Current authenticated profile', user);
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 500);
-    }
+    return ApiResponse.success(res, 'Your profile', await UserModel.findById(req.user!.id));
   }
 
   static async updateProfile(req: AuthenticatedRequest, res: Response) {
-    try {
-      const { UserModel } = await import('../models/user.model.js');
-      const allowed = ['name', 'phone', 'address', 'bio', 'specializations', 'workshopName', 'cnic', 'certificateNumber'];
-      const updates: Record<string, any> = {};
-      for (const key of allowed) {
-        if (req.body[key] !== undefined) updates[key] = req.body[key];
-      }
-      if (req.body.experienceYears !== undefined) {
-        const years = Number(req.body.experienceYears);
-        if (!Number.isInteger(years) || years < 0 || years > 70) {
-          return ApiResponse.error(res, 'Years of experience must be between 0 and 70', 400);
-        }
-        updates.experienceYears = years;
-      }
-      if (req.body.cnic || req.body.certificateNumber) {
-        updates.verificationStatus = 'PENDING';
-      }
-      const user = await UserModel.findByIdAndUpdate(req.user!.id, updates, { new: true });
-      if (!user) return ApiResponse.error(res, 'User not found', 404);
-      return ApiResponse.success(res, 'Profile updated successfully', user);
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 400);
-    }
+    return ApiResponse.success(res, 'Profile saved', await updateProfile(req.user!, req.body));
   }
 
-  static async getMechanicPublicProfile(req: Request, res: Response) {
-    try {
-      const { UserModel } = await import('../models/user.model.js');
-      const { ReviewModel } = await import('../models/review.model.js');
-      const mechanic = await UserModel.findOne({ _id: req.params.id, role: 'MECHANIC' })
-        .select('name phone address bio specializations workshopName avgRating totalReviews experienceYears completedJobs isAvailable isApproved verificationStatus createdAt');
-      if (!mechanic) return ApiResponse.error(res, 'Mechanic not found', 404);
-
-      const reviews = await ReviewModel.find({ mechanicId: mechanic._id })
-        .populate('customerId', 'name')
-        .sort({ createdAt: -1 })
-        .limit(20);
-
-      return ApiResponse.success(res, 'Mechanic profile', { mechanic, reviews });
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 500);
-    }
+  static async submitVerification(req: AuthenticatedRequest, res: Response) {
+    return ApiResponse.success(res, 'Sent for approval', await submitVerification(req.user!.id, req.body));
   }
 
   static async toggleAvailability(req: AuthenticatedRequest, res: Response) {
-    try {
-      const { UserModel } = await import('../models/user.model.js');
-      const user = await UserModel.findById(req.user!.id);
-      if (!user) return ApiResponse.error(res, 'User not found', 404);
-      user.isAvailable = typeof req.body.isAvailable === 'boolean' ? req.body.isAvailable : !user.isAvailable;
-      await user.save();
-      return ApiResponse.success(res, 'Availability updated', { isAvailable: user.isAvailable });
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 400);
+    const user = (await UserModel.findById(req.user!.id))!;
+    const isAvailable = req.body.isAvailable ?? !user.isAvailable;
+    if (isAvailable && !user.isApproved) throw new HttpError(403, 'You can go online after your profile is approved');
+    user.isAvailable = isAvailable;
+    // Mechanics who travel get jobs near the place where they are now
+    if (req.body.coordinates && user.workMode !== 'WORKSHOP') {
+      user.location = { type: 'Point', coordinates: req.body.coordinates };
     }
+    await user.save();
+    return ApiResponse.success(res, 'Availability updated', { isAvailable });
+  }
+
+  static async getMechanicPublicProfile(req: Request, res: Response) {
+    const mechanic = await UserModel.findOne({
+      _id: req.params.id,
+      role: 'MECHANIC',
+      isApproved: true,
+      accountStatus: 'ACTIVE',
+    }).select(PUBLIC_MECHANIC_FIELDS);
+    if (!mechanic) throw new HttpError(404, 'Mechanic not found');
+    const reviews = await ReviewModel.find({ mechanicId: mechanic._id, isHidden: { $ne: true } })
+      .select('-reportedBy -reportReason -requestId')
+      .populate('customerId', 'name')
+      .sort({ createdAt: -1 })
+      .limit(20);
+    return ApiResponse.success(res, 'Mechanic profile', {
+      mechanic,
+      reviews: reviews.map((review) => {
+        const json = review.toJSON() as any;
+        return { ...json, customerId: { name: firstName(json.customerId?.name) } };
+      }),
+    });
+  }
+
+  static async requestDeletion(req: AuthenticatedRequest, res: Response) {
+    const user = (await UserModel.findById(req.user!.id))!;
+    if (user.role === 'ADMIN') throw new HttpError(403, 'Staff accounts are removed by a Super Admin');
+    if (user.passwordHash && !(await bcrypt.compare(req.body.password || '', user.passwordHash))) {
+      throw new HttpError(400, 'Your password is not correct');
+    }
+    const busy = await ServiceRequestModel.exists({
+      $or: [{ customerId: user._id }, { assignedMechanicId: user._id }],
+      status: { $in: [...ACTIVE_JOB_STATUSES, 'OPEN', 'BIDDING', 'COMPLETED', 'DISPUTED'] },
+    });
+    if (busy) throw new HttpError(409, 'Please finish or cancel your open requests and bookings first');
+    user.deletionRequestedAt = new Date();
+    if (user.role === 'MECHANIC') user.isAvailable = false;
+    await user.save();
+    return ApiResponse.success(res, 'We have received your request to delete the account', user);
+  }
+
+  static async cancelDeletion(req: AuthenticatedRequest, res: Response) {
+    const user = await UserModel.findByIdAndUpdate(req.user!.id, { $unset: { deletionRequestedAt: 1 } }, { new: true });
+    return ApiResponse.success(res, 'Your account stays', user);
+  }
+
+  static async block(req: AuthenticatedRequest, res: Response) {
+    if (req.params.userId === req.user!.id) throw new HttpError(400, 'You cannot block yourself');
+    await UserModel.updateOne({ _id: req.user!.id }, { $addToSet: { blockedUserIds: req.params.userId } });
+    return ApiResponse.success(res, 'Blocked');
+  }
+
+  static async unblock(req: AuthenticatedRequest, res: Response) {
+    await UserModel.updateOne({ _id: req.user!.id }, { $pull: { blockedUserIds: req.params.userId } });
+    return ApiResponse.success(res, 'No longer blocked');
   }
 }

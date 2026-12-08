@@ -4,6 +4,9 @@ import {
   ServiceStatus,
   ServiceType,
 } from '../models/serviceBooking.model.js';
+import { UserModel } from '../models/user.model.js';
+import { VehicleModel } from '../models/vehicle.model.js';
+import { firstName } from '../utils/wording.js';
 
 export const WORKSHOP_BAY_CAPACITY = 4;
 const SLOT_WINDOW_MS = 60 * 60 * 1000; // 1-hour slot window
@@ -15,7 +18,24 @@ export class ServiceService {
       .sort({ scheduledDate: -1 });
   }
 
-  static async listAllBookings() {
+  /** Staff see every workshop booking; approved mechanics see free ones without contact details, and their own. */
+  static async listAllBookings(user: { id: string; role: string }) {
+    if (user.role === 'MECHANIC') {
+      if (!(await UserModel.exists({ _id: user.id, isApproved: true }))) return [];
+      const bookings = await ServiceBookingModel.find({ $or: [{ mechanicId: user.id }, { mechanicId: null }] })
+        .populate('userId', 'name phone')
+        .populate('vehicleId')
+        .populate('mechanicId', 'name')
+        .sort({ scheduledDate: -1 });
+      return bookings.map((booking) => {
+        const json = booking.toJSON() as any;
+        if (!json.mechanicId) {
+          json.userId = { name: firstName(json.userId?.name) };
+          if (json.vehicleId) delete json.vehicleId.licensePlate;
+        }
+        return json;
+      });
+    }
     return ServiceBookingModel.find()
       .populate('userId', 'name email phone')
       .populate('vehicleId')
@@ -54,6 +74,10 @@ export class ServiceService {
       throw new Error('Invalid scheduledDate');
     }
 
+    if (!(await VehicleModel.exists({ _id: data.vehicleId, userId: data.userId }))) {
+      throw new Error('This car is not in your garage');
+    }
+
     const availability = await ServiceService.getBayAvailability(targetDate);
     if (availability.bookedCount >= WORKSHOP_BAY_CAPACITY) {
       throw new Error(
@@ -78,19 +102,22 @@ export class ServiceService {
     return booking;
   }
 
+  /** The first mechanic who works on a booking takes it over; others can't change it any more. */
   static async updateStatus(
+    user: { id: string; role: string },
     bookingId: string,
     status: ServiceStatus,
-    currentStage?: string,
-    mechanicId?: string
+    currentStage?: string
   ) {
     const updateData: any = { status };
     if (currentStage) updateData.currentStage = currentStage;
-    if (mechanicId) updateData.mechanicId = new mongoose.Types.ObjectId(mechanicId);
-
-    const updated = await ServiceBookingModel.findByIdAndUpdate(bookingId, updateData, {
-      new: true,
-    });
+    const filter: any = { _id: bookingId };
+    if (user.role === 'MECHANIC') {
+      if (!(await UserModel.exists({ _id: user.id, isApproved: true }))) throw new Error('Access denied');
+      filter.$or = [{ mechanicId: user.id }, { mechanicId: null }];
+      updateData.mechanicId = user.id;
+    }
+    const updated = await ServiceBookingModel.findOneAndUpdate(filter, updateData, { new: true });
 
     if (!updated) {
       throw new Error('Booking not found');
@@ -109,7 +136,8 @@ export class ServiceService {
     }
 
     const ownerId = (booking.userId as any)?._id?.toString() || booking.userId.toString();
-    if (role === 'CUSTOMER' && ownerId !== userId) {
+    const mechanicId = (booking.mechanicId as any)?._id?.toString();
+    if (role !== 'ADMIN' && ownerId !== userId && mechanicId !== userId) {
       throw new Error('Access denied');
     }
     return booking;

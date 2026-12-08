@@ -1,10 +1,19 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
+export const NOTIFICATION_TYPES = [
+  'NEW_REQUEST', 'EMERGENCY_DISPATCH', 'BID_RECEIVED', 'COUNTER_OFFER', 'BID_ACCEPTED', 'STATUS_UPDATED',
+  'PRICE_REVISION', 'PAYMENT', 'CHAT_MESSAGE', 'ACCOUNT', 'SUPPORT', 'ANNOUNCEMENT', 'GENERAL',
+] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+/** People can switch these off; the others concern a booking, money or their account. */
+export const OPTIONAL_NOTIFICATIONS: NotificationType[] = ['NEW_REQUEST', 'CHAT_MESSAGE', 'ANNOUNCEMENT'];
+
 export interface INotification extends Document {
   userId: mongoose.Types.ObjectId;
   title: string;
   body: string;
-  type: 'BID_RECEIVED' | 'BID_ACCEPTED' | 'STATUS_UPDATED' | 'CHAT_MESSAGE' | 'EMERGENCY_DISPATCH' | 'GENERAL';
+  type: NotificationType;
   data?: Record<string, any>;
   isRead: boolean;
   fcmDispatched: boolean;
@@ -18,7 +27,7 @@ const NotificationSchema = new Schema<INotification>(
     body: { type: String, required: true },
     type: {
       type: String,
-      enum: ['BID_RECEIVED', 'BID_ACCEPTED', 'STATUS_UPDATED', 'CHAT_MESSAGE', 'EMERGENCY_DISPATCH', 'GENERAL'],
+      enum: NOTIFICATION_TYPES,
       default: 'GENERAL',
     },
     data: { type: Schema.Types.Mixed },

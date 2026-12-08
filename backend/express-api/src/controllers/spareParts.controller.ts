@@ -29,7 +29,7 @@ export class SparePartsController {
 
       const skip = (parseInt(page) - 1) * parseInt(limit);
       const parts = await SparePartModel.find(filter)
-        .populate('sellerId', 'name email phone')
+        .populate('sellerId', 'name')
         .sort(sortObj)
         .skip(skip)
         .limit(parseInt(limit));
@@ -43,7 +43,7 @@ export class SparePartsController {
 
   static async getPartById(req: Request, res: Response) {
     try {
-      const part = await SparePartModel.findById(req.params.id).populate('sellerId', 'name email phone');
+      const part = await SparePartModel.findById(req.params.id).populate('sellerId', 'name');
       if (!part) return ApiResponse.error(res, 'Part not found', 404);
 
       // Increment view count
@@ -132,14 +132,18 @@ export class SparePartsController {
         return ApiResponse.error(res, 'deliveryAddress and buyerPhone are required', 400);
       }
 
-      const part = await SparePartModel.findById(req.params.id);
-      if (!part) return ApiResponse.error(res, 'Part not found', 404);
-      if (!part.isAvailable) {
-        return ApiResponse.error(res, 'This spare part has already been sold', 400);
-      }
-      if (part.sellerId.toString() === req.user!.id) {
+      const listing = await SparePartModel.findById(req.params.id);
+      if (!listing) return ApiResponse.error(res, 'Part not found', 404);
+      if (listing.sellerId.toString() === req.user!.id) {
         return ApiResponse.error(res, 'You cannot purchase your own listing', 400);
       }
+      // Reserves the part in one step, so two buyers can't both get it
+      const part = await SparePartModel.findOneAndUpdate(
+        { _id: listing._id, isAvailable: true },
+        { isAvailable: false },
+        { new: true }
+      );
+      if (!part) return ApiResponse.error(res, 'This spare part has already been sold', 400);
 
       const order = await PartOrderModel.create({
         partId: part._id,
@@ -151,9 +155,6 @@ export class SparePartsController {
         paymentMethod,
         status: 'CONFIRMED',
       });
-
-      part.isAvailable = false;
-      await part.save();
 
       await NotificationService.sendToUser({
         userId: part.sellerId.toString(),
@@ -176,8 +177,8 @@ export class SparePartsController {
         $or: [{ buyerId: userObjId }, { sellerId: userObjId }],
       })
         .populate('partId', 'title category condition price partNumber')
-        .populate('buyerId', 'name phone email')
-        .populate('sellerId', 'name phone email')
+        .populate('buyerId', 'name phone')
+        .populate('sellerId', 'name phone')
         .sort({ createdAt: -1 });
 
       return ApiResponse.success(res, 'Spare part orders', orders);
@@ -201,8 +202,8 @@ export class SparePartsController {
     try {
       const orders = await PartOrderModel.find()
         .populate('partId', 'title category condition price')
-        .populate('buyerId', 'name phone email')
-        .populate('sellerId', 'name phone email')
+        .populate('buyerId', 'name phone')
+        .populate('sellerId', 'name phone')
         .sort({ createdAt: -1 });
       return ApiResponse.success(res, 'All spare part orders', orders);
     } catch (error: any) {
@@ -214,8 +215,8 @@ export class SparePartsController {
     try {
       const order = await PartOrderModel.findById(req.params.orderId)
         .populate('partId', 'title category condition price partNumber description')
-        .populate('buyerId', 'name phone email')
-        .populate('sellerId', 'name phone email');
+        .populate('buyerId', 'name phone')
+        .populate('sellerId', 'name phone');
       if (!order) return ApiResponse.error(res, 'Order not found', 404);
 
       const buyerId = (order.buyerId as any)?._id?.toString() || order.buyerId.toString();

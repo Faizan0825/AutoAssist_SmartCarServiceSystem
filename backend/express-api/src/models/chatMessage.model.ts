@@ -5,7 +5,10 @@ export interface IChatMessage extends Document {
   senderId: mongoose.Types.ObjectId;
   receiverId: mongoose.Types.ObjectId;
   text: string;
+  fileId?: mongoose.Types.ObjectId;
+  coordinates?: number[];
   isRead: boolean;
+  readAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -15,8 +18,11 @@ const ChatMessageSchema = new Schema<IChatMessage>(
     conversationId: { type: String, required: true, index: true },
     senderId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     receiverId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    text: { type: String, required: true, trim: true, maxlength: 2000 },
+    text: { type: String, default: '', trim: true, maxlength: 2000 },
+    fileId: { type: Schema.Types.ObjectId, ref: 'StoredFile' },
+    coordinates: { type: [Number], default: undefined },
     isRead: { type: Boolean, default: false },
+    readAt: { type: Date },
   },
   {
     timestamps: true,
