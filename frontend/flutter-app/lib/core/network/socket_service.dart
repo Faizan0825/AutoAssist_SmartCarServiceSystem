@@ -10,7 +10,7 @@ class LiveEvent {
   const LiveEvent(this.name, [this.data]);
 }
 
-/// One live connection for the whole app: new jobs, offers, job progress and chat.
+/// One live connection for the whole app: new jobs, offers, job progress, position and chat.
 class SocketService {
   static const _eventNames = [
     'notification',
@@ -19,7 +19,9 @@ class SocketService {
     'bid_received',
     'bid_updated',
     'bid_accepted',
+    'mechanic_location',
     'new_message',
+    'messages_read',
   ];
 
   static final _events = StreamController<LiveEvent>.broadcast();
@@ -67,9 +69,6 @@ class SocketService {
   static void _join(String event, String id) {
     if (_rooms.add((event, id)) && (_socket?.connected ?? false)) _socket!.emit(event, id);
   }
-
-  static void sendMessage(String conversationId, Map<String, dynamic> message) =>
-      _socket?.emit('send_message', {'conversationId': conversationId, 'message': message});
 }
 
 /// Loads a screen's data when it opens and again whenever something changes on the server.
@@ -79,7 +78,8 @@ mixin LiveReload<T extends StatefulWidget> on State<T> {
 
   Future<void> reload();
 
-  bool reactsTo(LiveEvent event) => event.name != 'new_message';
+  /// Chat messages and positions are handled by the screens that show them.
+  bool reactsTo(LiveEvent event) => event.name != 'new_message' && event.name != 'mechanic_location';
 
   @override
   void initState() {
@@ -88,7 +88,9 @@ mixin LiveReload<T extends StatefulWidget> on State<T> {
     _subscription = SocketService.events.where(reactsTo).listen((_) {
       // One change can arrive as several events
       _delay?.cancel();
-      _delay = Timer(const Duration(milliseconds: 200), reload);
+      _delay = Timer(const Duration(milliseconds: 250), () {
+        if (mounted) reload();
+      });
     });
   }
 

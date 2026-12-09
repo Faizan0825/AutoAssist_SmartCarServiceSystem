@@ -1,18 +1,35 @@
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../core/config.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/repair_options.dart';
+import '../../core/format.dart';
+import '../../core/l10n.dart';
+import '../../core/location.dart';
 import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
-import '../../core/network/api_endpoints.dart';
 import '../../core/network/socket_service.dart';
 import '../../core/session.dart';
 import '../../core/widgets/common.dart';
 import '../account/account_screen.dart';
-import '../chat/conversations_screen.dart';
+import '../account/notifications_screen.dart';
+import '../chat/chat_screen.dart';
+import 'garage_screen.dart';
 import 'new_request_screen.dart';
 import 'request_screen.dart';
 
-/// The customer's side of the app.
+/// Where a notification leads for a customer.
+void openCustomerTarget(BuildContext context, AppNotification n) {
+  final requestId = n.data['requestId'];
+  final conversation = n.data['conversationId'];
+  Widget? page;
+  if (conversation is String) {
+    page = ChatScreen(conversationId: conversation, title: n.title);
+  } else if (requestId is String) {
+    page = RequestScreen(requestId: requestId);
+  }
+  if (page != null) Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page!));
+}
+
 class CustomerShell extends StatefulWidget {
   const CustomerShell({super.key});
 
@@ -26,207 +43,249 @@ class _CustomerShellState extends State<CustomerShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: _tab, children: const [
-        _HomeTab(),
-        _HistoryTab(),
-        ConversationsScreen(),
-        AccountScreen(),
+      body: IndexedStack(index: _tab, children: [
+        CustomerHome(onShowRequests: () => setState(() => _tab = 1)),
+        const MyRequestsScreen(),
+        const ConversationsScreen(),
+        const AccountScreen(),
       ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (index) => setState(() => _tab = index),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_rounded), label: 'My requests'),
-          NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), label: 'Messages'),
-          NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Account'),
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: [
+          NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home_rounded), label: tr('Home')),
+          NavigationDestination(icon: const Icon(Icons.assignment_outlined), selectedIcon: const Icon(Icons.assignment_rounded), label: tr('My requests')),
+          NavigationDestination(icon: const Icon(Icons.chat_bubble_outline_rounded), selectedIcon: const Icon(Icons.chat_bubble_rounded), label: tr('Messages')),
+          NavigationDestination(icon: const Icon(Icons.person_outline_rounded), selectedIcon: const Icon(Icons.person_rounded), label: tr('Account')),
         ],
       ),
     );
   }
 }
 
-/// Loads the customer's requests for both tabs.
-mixin _RequestList<T extends StatefulWidget> on State<T>, LiveReload<T> {
-  List<RepairRequest>? requests;
-  String? error;
+class CustomerHome extends StatefulWidget {
+  final VoidCallback onShowRequests;
+  const CustomerHome({super.key, required this.onShowRequests});
+
+  @override
+  State<CustomerHome> createState() => _CustomerHomeState();
+}
+
+class _CustomerHomeState extends State<CustomerHome> with LiveReload {
+  List<Vehicle> _vehicles = [];
+  List<RepairRequest> _active = [];
+  String? _error;
+  bool _loaded = false;
 
   @override
   Future<void> reload() async {
     try {
-      final data = await ApiClient.get('${ApiEndpoints.requests}?limit=50');
+      final results = await Future.wait([ApiClient.get('/vehicles'), ApiClient.get('/requests?limit=50')]);
       if (!mounted) return;
       setState(() {
-        requests = [for (final r in data['requests']) RepairRequest.fromJson(r)];
-        error = null;
+        _vehicles = [for (final v in results[0] as List) Vehicle.fromJson(Json.from(v as Map))];
+        _active = [
+          for (final r in (Json.from(results[1] as Map)['requests'] as List)) RepairRequest.fromJson(Json.from(r as Map)),
+        ].where((r) => r.isActive).toList();
+        _error = null;
+        _loaded = true;
       });
-    } on ApiException catch (e) {
-      if (mounted) setState(() => error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
     }
   }
 
-  void openRequest(String id) =>
-      Navigator.push(context, MaterialPageRoute(builder: (_) => RequestScreen(requestId: id))).then((_) {
-        if (mounted) reload();
-      });
-
-  Widget requestCard(RepairRequest request) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: RequestCard(
-          request: request,
-          badges: [requestStatusPill(request)],
-          onTap: () => openRequest(request.id),
-        ),
-      );
-}
-
-class _HomeTab extends StatefulWidget {
-  const _HomeTab();
-
-  @override
-  State<_HomeTab> createState() => _HomeTabState();
-}
-
-class _HomeTabState extends State<_HomeTab> with LiveReload, _RequestList {
-  Future<void> _start(RepairCategory category) async {
-    final created = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(fullscreenDialog: true, builder: (_) => NewRequestScreen(category: category)),
-    );
-    if (created != null && mounted) openRequest(created);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final active = (requests ?? []).where((r) => r.isActive).toList();
-    final firstName = (Session.user.value?.name ?? '').split(' ').first;
-
-    return SafeArea(
-      child: RefreshIndicator(
-        onRefresh: reload,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
-          children: [
-            Text('Hello $firstName', style: const TextStyle(fontSize: 15, color: AppColors.textSecondary)),
-            if (active.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              const Text('Your current repairs', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 10),
-              for (final request in active) requestCard(request),
-              const SizedBox(height: 12),
-            ],
-            const Text("What's wrong with your car?", style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 4),
-            const Text('Tap the problem to get help.', style: TextStyle(color: AppColors.textSecondary)),
-            const SizedBox(height: 16),
-            if (error != null) ErrorBanner(error!),
-            for (var i = 0; i < repairCategories.length - 1; i += 2)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: IntrinsicHeight(
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Expanded(child: _tile(repairCategories[i])),
-                    const SizedBox(width: 12),
-                    Expanded(child: _tile(repairCategories[i + 1])),
-                  ]),
-                ),
-              ),
-            AppCard(
-              onTap: () => _start(otherProblem),
-              child: Row(children: [
-                Icon(otherProblem.icon, size: 30, color: AppColors.primary),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text("I'm not sure / other problem", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                    Text('Describe it and mechanics will help',
-                        style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
-                  ]),
-                ),
-              ]),
-            ),
-            if (requests != null && active.isEmpty) ...[
-              const SectionTitle('How it works'),
-              const _HowItWorks(),
-            ],
-          ],
-        ),
+  Future<void> _changePlace() async {
+    final areas = AppConfig.value!.areas.where((a) => a.zone.isEmpty).toList();
+    final chosen = await showModalBottomSheet<({String label, LatLng point})?>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          ListTile(
+            leading: const Icon(Icons.my_location_rounded),
+            title: Text(tr('Use my GPS')),
+            onTap: () async {
+              final point = await currentPosition();
+              if (context.mounted) Navigator.pop(context, point == null ? null : (label: tr('My position'), point: point));
+            },
+          ),
+          for (final area in areas) ListTile(leading: const Icon(Icons.location_city_rounded), title: Text(area.label), onTap: () => Navigator.pop(context, (label: area.label, point: LatLng(area.lat, area.lng)))),
+        ]),
       ),
     );
+    if (chosen != null) PlaceChoice.current.value = chosen;
   }
 
-  Widget _tile(RepairCategory category) => AppCard(
-        onTap: () => _start(category),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(category.icon, size: 30, color: AppColors.primary),
-          const SizedBox(height: 10),
-          Text(category.label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 2),
-          Text(category.symptoms.take(2).join(', '),
-              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
-        ]),
-      );
-}
-
-class _HowItWorks extends StatelessWidget {
-  const _HowItWorks();
+  void _start({String? category, bool emergency = false}) async {
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => NewRequestScreen(category: category, emergency: emergency, vehicles: _vehicles)));
+    reload();
+  }
 
   @override
   Widget build(BuildContext context) {
-    const steps = [
-      'Tell us the problem and the price you want to pay',
-      'Mechanics send you their offers',
-      'Choose one and the mechanic comes to you',
-    ];
-    return Column(children: [
-      for (final (index, text) in steps.indexed)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(children: [
-            CircleAvatar(
-              radius: 15,
-              backgroundColor: AppColors.primarySoft,
-              child: Text('${index + 1}',
-                  style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.primaryText)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: Text(text)),
-          ]),
-        ),
-    ]);
-  }
-}
-
-class _HistoryTab extends StatefulWidget {
-  const _HistoryTab();
-
-  @override
-  State<_HistoryTab> createState() => _HistoryTabState();
-}
-
-class _HistoryTabState extends State<_HistoryTab> with LiveReload, _RequestList {
-  @override
-  Widget build(BuildContext context) {
+    final user = Session.user.value!;
+    final config = AppConfig.value!;
+    final car = _vehicles.where((v) => v.isDefault).firstOrNull ?? _vehicles.firstOrNull;
     return Scaffold(
-      appBar: AppBar(title: const Text('My requests')),
+      appBar: AppBar(
+        toolbarHeight: 72,
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tr('Hello, {name}', {'name': user.name.split(' ').first}), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          ValueListenableBuilder(
+            valueListenable: PlaceChoice.current,
+            builder: (context, place, _) => InkWell(
+              onTap: _changePlace,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.place_outlined, size: 16, color: AppColors.primary),
+                const SizedBox(width: 2),
+                Flexible(child: Text(place?.label ?? tr('Choose your location'), style: const TextStyle(fontSize: 13, color: AppColors.primary, fontWeight: FontWeight.w700))),
+                const Icon(Icons.expand_more_rounded, size: 18, color: AppColors.primary),
+              ]),
+            ),
+          ),
+        ]),
+        actions: [const NotificationBell(openTarget: openCustomerTarget)],
+      ),
       body: RefreshIndicator(
         onRefresh: reload,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          children: [
-            if (error != null) ErrorBanner(error!),
-            if (requests == null && error == null) const LinearProgressIndicator(),
-            if (requests?.isEmpty ?? false)
-              const EmptyState(
-                icon: Icons.receipt_long_rounded,
-                title: 'No requests yet',
-                message: 'Your repair requests will be listed here.',
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          if (_error != null) ErrorBanner(_error!),
+          if (!_loaded && _error == null) const Skeleton(count: 2),
+          if (_loaded) ...[
+            AppCard(
+              onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const GarageScreen())).then((_) => reload()),
+              child: Row(children: [
+                const CircleAvatar(backgroundColor: AppColors.primarySoft, child: Icon(Icons.directions_car_rounded, color: AppColors.primary)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(car?.name ?? tr('Add your car'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    Text(car == null ? tr('Ask for repairs faster') : '${car.plate} · ${tr('My garage')}', style: const TextStyle(color: AppColors.textSecondary)),
+                  ]),
+                ),
+                const Icon(Icons.chevron_right_rounded),
+              ]),
+            ),
+            if (_active.isNotEmpty) ...[
+              SectionTitle(_active.length == 1 ? 'Active request' : 'Active requests'),
+              for (final r in _active.take(3))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: RequestCard(
+                    request: r,
+                    badges: [requestStatusPill(r), if (r.isOpen && r.offersCount > 0) Pill.good(tr(r.offersCount == 1 ? '{n} offer' : '{n} offers', {'n': r.offersCount}))],
+                    onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => RequestScreen(requestId: r.id))).then((_) => reload()),
+                  ),
+                ),
+              if (_active.length > 3) TextButton(onPressed: widget.onShowRequests, child: Text(tr('Show all requests'))),
+            ],
+            const SizedBox(height: 16),
+            InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () => _start(emergency: true),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: AppColors.dangerSoft, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.danger.withValues(alpha: 0.3))),
+                child: Row(children: [
+                  const Icon(Icons.emergency_rounded, color: AppColors.danger, size: 30),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(tr('Roadside emergency'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.danger)),
+                      Text(tr('Breakdown, flat tyre, dead battery or towing'), style: const TextStyle(color: AppColors.textSecondary)),
+                    ]),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: AppColors.danger),
+                ]),
               ),
-            for (final request in requests ?? <RepairRequest>[]) requestCard(request),
+            ),
+            const SectionTitle('What needs repair?'),
+            GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 1.05,
+              children: [
+                for (final c in config.categories.where((c) => !c.isEmergency))
+                  InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => _start(category: c.key),
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.border)),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(categoryIcon(c.key), color: AppColors.primary, size: 28),
+                        const SizedBox(height: 6),
+                        Text(categoryName(c.key), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ]),
+                    ),
+                  ),
+              ],
+            ),
           ],
-        ),
+        ]),
+      ),
+      floatingActionButton: FloatingActionButton.extended(onPressed: () => _start(), icon: const Icon(Icons.add_rounded), label: Text(tr('New request'))),
+    );
+  }
+}
+
+class MyRequestsScreen extends StatefulWidget {
+  const MyRequestsScreen({super.key});
+
+  @override
+  State<MyRequestsScreen> createState() => _MyRequestsScreenState();
+}
+
+class _MyRequestsScreenState extends State<MyRequestsScreen> with LiveReload {
+  List<RepairRequest>? _requests;
+  String? _error;
+  bool _past = false;
+
+  @override
+  Future<void> reload() async {
+    try {
+      final data = Json.from(await ApiClient.get('/requests?limit=100') as Map);
+      if (!mounted) return;
+      setState(() {
+        _requests = [for (final r in data['requests'] as List) RepairRequest.fromJson(Json.from(r as Map))];
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = (_requests ?? const <RepairRequest>[]).where((r) => r.isActive != _past).toList();
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('My requests'))),
+      body: RefreshIndicator(
+        onRefresh: reload,
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          SegmentedButton<bool>(
+            segments: [ButtonSegment(value: false, label: Text(tr('Active'))), ButtonSegment(value: true, label: Text(tr('Past')))],
+            selected: {_past},
+            onSelectionChanged: (s) => setState(() => _past = s.first),
+          ),
+          const SizedBox(height: 14),
+          if (_error != null) ErrorBanner(_error!),
+          if (_requests == null && _error == null) const Skeleton(),
+          if (_requests != null && shown.isEmpty)
+            EmptyState(icon: Icons.assignment_outlined, title: tr(_past ? 'Nothing here yet' : 'You have no active request'), message: _past ? '' : tr('Tap "New request" on the home screen.')),
+          for (final r in shown)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: RequestCard(
+                request: r,
+                badges: [requestStatusPill(r), if (r.isOpen && !r.isExpired) Pill(tr(r.offersCount == 1 ? '{n} offer' : '{n} offers', {'n': r.offersCount}))],
+                onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => RequestScreen(requestId: r.id))).then((_) => reload()),
+              ),
+            ),
+        ]),
       ),
     );
   }

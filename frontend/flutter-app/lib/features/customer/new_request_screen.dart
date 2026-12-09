@@ -1,564 +1,600 @@
-import 'dart:convert';
+import 'dart:typed_data';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:image_picker/image_picker.dart';
+import '../../core/config.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/repair_options.dart';
+import '../../core/format.dart';
+import '../../core/l10n.dart';
+import '../../core/location.dart';
 import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
-import '../../core/network/api_endpoints.dart';
 import '../../core/session.dart';
 import '../../core/widgets/common.dart';
+import 'request_screen.dart';
 
-/// Problem, car, then location and price. Returns the id of the new request.
+const emergencyCategory = 'EMERGENCY_ROADSIDE_ASSISTANCE';
+
+/// The place a customer works from; the home screen can change it.
+class PlaceChoice {
+  static final ValueNotifier<({String label, LatLng point})?> current = ValueNotifier(null);
+}
+
+/// Four steps: the problem, the car, the place and the price, and a last look.
+/// In emergency mode the problem is a roadside breakdown, so the place is required and the price is optional.
 class NewRequestScreen extends StatefulWidget {
-  final RepairCategory category;
-  const NewRequestScreen({super.key, required this.category});
+  final String? category;
+  final bool emergency;
+  final List<Vehicle> vehicles;
+  const NewRequestScreen({super.key, this.category, this.emergency = false, this.vehicles = const []});
 
   @override
   State<NewRequestScreen> createState() => _NewRequestScreenState();
 }
 
 class _NewRequestScreenState extends State<NewRequestScreen> {
-  static const _maxPhotos = 3;
-  static const _maxPhotoBytes = 700 * 1024;
-  static const _titles = ['What is the problem?', 'Which car is it?', 'Where, and what price?'];
+  static const _newCar = 'new';
+  static const _makes = ['Toyota', 'Honda', 'Suzuki', 'Kia', 'Hyundai', 'Changan', 'MG', 'Haval', 'Daihatsu', 'Nissan'];
 
-  final _formKey = GlobalKey<FormState>();
-  final _scroll = ScrollController();
-  int _step = 0;
-  bool _submitting = false;
-  String? _error;
-
-  // Problem
-  final _symptoms = <String>{};
+  final _problemForm = GlobalKey<FormState>();
+  final _carForm = GlobalKey<FormState>();
+  final _placeForm = GlobalKey<FormState>();
   final _details = TextEditingController();
-  String? _carStarts;
-  final _photos = <Uint8List>[];
-
-  // Car
-  List<Vehicle>? _vehicles;
-  String? _vehicleId; // null means a new car
   final _make = TextEditingController();
   final _model = TextEditingController();
   final _year = TextEditingController();
   final _plate = TextEditingController();
   final _mileage = TextEditingController();
-  String _fuel = 'PETROL';
-
-  // Location and price
   final _address = TextEditingController();
-  final _phone = TextEditingController(text: Session.user.value?.phone ?? '');
-  final _price = TextEditingController();
-  Position? _position;
+  final _landmark = TextEditingController();
+  final _phone = TextEditingController();
+  final _offer = TextEditingController();
+
+  int _step = 0;
+  late List<Vehicle> _vehicles = widget.vehicles;
+  late String _vehicleId = (_vehicles.where((v) => v.isDefault).firstOrNull ?? _vehicles.firstOrNull)?.id ?? _newCar;
+  String _fuel = 'PETROL';
+  late String? _category = widget.emergency ? emergencyCategory : widget.category;
+  final _symptoms = <String>{};
+  String? _carStarts;
+  String? _canDrive;
+  final _photos = <Uint8List>[];
+  LatLng? _point;
+  String _area = '';
+  bool _scheduled = false;
+  DateTime? _when;
+  int _minutes = 30;
+  ({num low, num high})? _guide;
+  bool _busy = false;
   bool _locating = false;
-  int _minutes = 15;
+  String? _error;
+
+  bool get _emergency => widget.emergency;
+  List<String> get _stepNames => _emergency ? ['Problem', 'Car', 'Place', 'Send'] : ['Problem', 'Car', 'Place and price', 'Send'];
 
   @override
   void initState() {
     super.initState();
-    _loadVehicles();
-  }
-
-  @override
-  void dispose() {
-    for (final c in [_details, _make, _model, _year, _plate, _mileage, _address, _phone, _price]) {
-      c.dispose();
+    final user = Session.user.value!;
+    _phone.text = formatPhone(user.phone);
+    final place = PlaceChoice.current.value;
+    if (place != null) {
+      _point = place.point;
+      _area = place.label;
     }
-    _scroll.dispose();
-    super.dispose();
+    if (_vehicles.isEmpty) _loadVehicles();
+    if (_category != null) _loadGuide(_category!);
+    final first = AppConfig.value!.minOfferMinutes;
+    if (_minutes < first) _minutes = first;
+    if (_emergency) _useGps();
   }
 
   Future<void> _loadVehicles() async {
-    var vehicles = <Vehicle>[];
     try {
-      final data = await ApiClient.get(ApiEndpoints.vehicles);
-      vehicles = [for (final v in data) Vehicle.fromJson(v)];
-    } on ApiException catch (_) {
-      // The customer can still type the car details
-    }
-    if (!mounted) return;
-    setState(() {
-      _vehicles = vehicles;
-      _vehicleId = vehicles.isEmpty ? null : vehicles.first.id;
-    });
-  }
-
-  String get _carName {
-    for (final v in _vehicles ?? <Vehicle>[]) {
-      if (v.id == _vehicleId) return v.name;
-    }
-    return '${_year.text} ${_make.text} ${_model.text}'.trim();
-  }
-
-  void _goTo(int step) {
-    setState(() {
-      _step = step;
-      _error = null;
-    });
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-  }
-
-  void _next() {
-    FocusScope.of(context).unfocus();
-    setState(() => _error = null);
-    if (_step == 0) {
-      if (_symptoms.isEmpty && _details.text.trim().isEmpty) {
-        return setState(() => _error = 'Select a symptom or describe the problem.');
-      }
-      if (_carStarts == null) return setState(() => _error = 'Tell us whether the car starts.');
-    }
-    if (!_formKey.currentState!.validate()) return;
-    if (_step == 1 && _price.text.isEmpty && widget.category.hasPriceGuide) {
-      _price.text = '${estimatePrice(widget.category, _carName).suggested}';
-    }
-    _step < 2 ? _goTo(_step + 1) : _submit();
-  }
-
-  Future<void> _submit() async {
-    setState(() => _submitting = true);
-    try {
-      final created = await ApiClient.post(ApiEndpoints.requests, {
-        if (_vehicleId != null)
-          'vehicleId': _vehicleId
-        else
-          'vehicle': {
-            'make': _make.text.trim(),
-            'model': _model.text.trim(),
-            'year': int.parse(_year.text),
-            'licensePlate': _plate.text.trim(),
-            'fuelType': _fuel,
-            'mileage': int.tryParse(_mileage.text) ?? 0,
-          },
-        'serviceCategory': widget.category.value,
-        'description': [_symptoms.join(', '), _details.text.trim()].where((s) => s.isNotEmpty).join(' — '),
-        'carStarts': _carStarts,
-        'mediaUrls': [for (final p in _photos) 'data:image/jpeg;base64,${base64Encode(p)}'],
-        'address': _address.text.trim(),
-        if (_position != null) 'coordinates': [_position!.longitude, _position!.latitude],
-        'contactPhone': _phone.text.trim(),
-        'offeredBudget': int.parse(_price.text),
-        'expiresInMinutes': _minutes,
+      final data = await ApiClient.get('/vehicles') as List;
+      if (!mounted) return;
+      setState(() {
+        _vehicles = [for (final v in data) Vehicle.fromJson(Json.from(v as Map))];
+        _vehicleId = (_vehicles.where((v) => v.isDefault).firstOrNull ?? _vehicles.firstOrNull)?.id ?? _newCar;
       });
-      if (!mounted) return;
-      final count = created['eligibleMechanicsCount'] as int? ?? 0;
-      showMessage(count > 0
-          ? 'Sent to $count mechanic${count == 1 ? '' : 's'}'
-          : 'No mechanic is available nearby right now. Your request stays open.');
-      Navigator.pop(context, RepairRequest.fromJson(created).id);
-    } on ApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.message;
-          _submitting = false;
-        });
-      }
+    } catch (_) {
+      // The form still works with a new car
     }
   }
 
-  Future<void> _addPhoto() async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Take a photo'),
-            onTap: () => Navigator.pop(context, ImageSource.camera),
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Choose from gallery'),
-            onTap: () => Navigator.pop(context, ImageSource.gallery),
-          ),
-        ]),
-      ),
-    );
-    if (source == null) return;
+  Future<void> _loadGuide(String category) async {
     try {
-      final file =
-          await ImagePicker().pickImage(source: source, maxWidth: 1000, maxHeight: 1000, imageQuality: 65);
-      if (file == null) return;
-      final bytes = await file.readAsBytes();
-      if (!mounted) return;
-      if (bytes.length > _maxPhotoBytes) {
-        showMessage('That picture is too large. Please try another one.');
-      } else {
-        setState(() => _photos.add(bytes));
-      }
-    } on PlatformException {
-      showMessage('Please allow access to the camera or photos in your phone settings.');
+      final data = await ApiClient.get('/requests/price-guide?category=$category');
+      if (!mounted || _category != category) return;
+      setState(() => _guide = data is Map ? (low: data['low'] as num, high: data['high'] as num) : null);
+    } catch (_) {
+      // No guide is shown
     }
   }
 
   Future<void> _useGps() async {
     setState(() => _locating = true);
-    try {
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-        showMessage('Please allow location access, or just type your address.');
-        return;
-      }
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(timeLimit: Duration(seconds: 15)),
-      );
-      if (mounted) setState(() => _position = position);
-    } catch (_) {
-      showMessage('Could not find your location. Turn on GPS, or just type your address.');
-    } finally {
-      if (mounted) setState(() => _locating = false);
+    final point = await currentPosition();
+    if (mounted) {
+      setState(() {
+        _locating = false;
+        if (point != null) _point = point;
+      });
     }
   }
 
-  void _changePrice(int amount) {
-    final next = (int.tryParse(_price.text) ?? 0) + amount;
-    _price.text = '${next < 500 ? 500 : next}';
+  void _next() {
+    setState(() => _error = null);
+    switch (_step) {
+      case 0:
+        if (_category == null) return setState(() => _error = tr('Please choose what the problem is with.'));
+        if (!_problemForm.currentState!.validate()) return;
+        if (_symptoms.isEmpty && _details.text.trim().isEmpty) return setState(() => _error = tr('Please select a symptom or describe the problem.'));
+        if (_carStarts == null && !_emergency) return setState(() => _error = tr('Please tell us whether the car starts.'));
+      case 1:
+        if (_vehicleId == _newCar && !_carForm.currentState!.validate()) return;
+      case 2:
+        if (!_placeForm.currentState!.validate()) return;
+        if (_emergency && _point == null) return setState(() => _error = tr('Please share your position so that help can find you.'));
+        if (_scheduled && _when == null) return setState(() => _error = tr('Choose the day and the time.'));
+        if (!_emergency && _offer.text.trim().isEmpty && _guide != null) _offer.text = '${_guide!.low.round()}';
+    }
+    setState(() => _step++);
+  }
+
+  String get _carName {
+    final saved = _vehicles.where((v) => v.id == _vehicleId).firstOrNull;
+    return saved?.name ?? '${_year.text} ${_make.text} ${_model.text}'.trim();
+  }
+
+  Future<void> _send() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final ids = [for (final bytes in _photos) await ApiClient.upload('REQUEST', bytes)];
+      final saved = _vehicles.where((v) => v.id == _vehicleId).firstOrNull;
+      final description = [..._symptoms, _details.text.trim()].where((s) => s.isNotEmpty).join(' — ');
+      final data = await ApiClient.post('/requests', {
+        if (saved != null)
+          'vehicleId': saved.id
+        else
+          'vehicle': {
+            'make': _make.text.trim(),
+            'model': _model.text.trim(),
+            'year': int.parse(_year.text.trim()),
+            'licensePlate': _plate.text.trim(),
+            'mileage': int.tryParse(_mileage.text.trim()) ?? 0,
+            'fuelType': _fuel,
+          },
+        'serviceCategory': _category,
+        'description': description,
+        if (_carStarts != null) 'carStarts': _carStarts,
+        if (_canDrive != null) 'canDrive': _canDrive == 'YES',
+        'urgency': _emergency ? 'URGENT' : 'NORMAL',
+        'isEmergency': _emergency,
+        'address': _address.text.trim(),
+        if (_area.isNotEmpty) 'area': _area,
+        if (_landmark.text.trim().isNotEmpty) 'landmark': _landmark.text.trim(),
+        if (_point != null) 'coordinates': [_point!.longitude, _point!.latitude],
+        'contactPhone': _phone.text.trim(),
+        'attachmentIds': ids,
+        if (_scheduled && _when != null) 'scheduledDate': _when!.toUtc().toIso8601String(),
+        if (_offer.text.trim().isNotEmpty) 'offeredBudget': int.parse(_offer.text.trim()),
+        'expiresInMinutes': _minutes,
+      });
+      final request = RepairRequest.fromJson(Json.from(data as Map));
+      if (!mounted) return;
+      Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => RequestScreen(requestId: request.id, notified: request.eligibleMechanics)));
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = '$e';
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _pickWhen() async {
+    final now = DateTime.now();
+    final day = await showDatePicker(context: context, initialDate: _when ?? now.add(const Duration(hours: 2)), firstDate: now, lastDate: now.add(const Duration(days: 60)));
+    if (day == null || !mounted) return;
+    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_when ?? now.add(const Duration(hours: 2))));
+    if (time == null) return;
+    final chosen = DateTime(day.year, day.month, day.day, time.hour, time.minute);
+    setState(() => _when = chosen);
+  }
+
+  void _stepOffer(int by) {
+    final now = int.tryParse(_offer.text.trim()) ?? _guide?.low.round() ?? 0;
+    setState(() => _offer.text = '${(now + by).clamp(500, 10000000)}');
   }
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: _step == 0 && !_submitting,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !_submitting) _goTo(_step - 1);
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Step ${_step + 1} of 3',
-                style:
-                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
-            Text(_titles[_step]),
-          ]),
-          leading: IconButton(
-            tooltip: _step == 0 ? 'Close' : 'Back',
-            icon: Icon(_step == 0 ? Icons.close_rounded : Icons.arrow_back_rounded),
-            onPressed: () => Navigator.maybePop(context),
-          ),
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(4),
-            child: LinearProgressIndicator(value: (_step + 1) / 3, backgroundColor: AppColors.border),
-          ),
-        ),
-        body: Form(
-          key: _formKey,
-          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
-          child: SingleChildScrollView(
-            controller: _scroll,
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: switch (_step) { 0 => _problemStep(), 1 => _carStep(), _ => _priceStep() },
-            ),
-          ),
-        ),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (_error != null) ErrorBanner(_error!),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _submitting || (_step == 1 && _vehicles == null) ? null : _next,
-                  child: Text(_step < 2 ? 'Next' : (_submitting ? 'Sending…' : 'Send to mechanics')),
-                ),
-              ),
-            ]),
-          ),
-        ),
+    final config = AppConfig.value!;
+    final category = _category == null ? null : config.category(_category!);
+    final titles = _emergency
+        ? ['What happened?', 'Which car?', 'Where are you?', 'Ask for help']
+        : ['What is the problem?', 'Which car needs help?', 'Where are you, and what will you pay?', 'Check and send'];
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr(_emergency ? 'Roadside emergency' : 'New request')),
+        leading: BackButton(onPressed: () => _step == 0 ? Navigator.pop(context) : setState(() {
+              _step--;
+              _error = null;
+            })),
       ),
+      // A new key per step: every step starts at the top
+      body: ListView(key: ValueKey(_step), padding: const EdgeInsets.all(20), children: [
+        Row(children: [
+          for (var i = 0; i < 4; i++)
+            Expanded(
+              child: Container(
+                height: 6,
+                margin: const EdgeInsetsDirectional.only(end: 4),
+                decoration: BoxDecoration(color: i <= _step ? AppColors.primary : AppColors.border, borderRadius: BorderRadius.circular(3)),
+              ),
+            ),
+        ]),
+        const SizedBox(height: 6),
+        Text(tr('Step {n} of 4: {name}', {'n': _step + 1, 'name': tr(_stepNames[_step])}), style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+        const SizedBox(height: 12),
+        Text(tr(titles[_step]), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 16),
+        if (_emergency && _step == 0) const _EmergencyNotice(),
+        if (_error != null) ErrorBanner(_error!),
+        switch (_step) {
+          0 => _problem(config, category),
+          1 => _car(),
+          2 => _place(config),
+          _ => _review(),
+        },
+        const SizedBox(height: 8),
+        FilledButton(
+          onPressed: _busy ? null : (_step == 3 ? _send : _next),
+          child: Text(_step == 3 ? (_busy ? tr('Sending to mechanics…') : tr(_emergency ? 'Ask for help now' : 'Find mechanics')) : tr('Next')),
+        ),
+      ]),
     );
   }
 
-  List<Widget> _problemStep() => [
-        Row(children: [
-          Icon(widget.category.icon, color: AppColors.primary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text('${widget.category.label}: tap everything you notice',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+  Widget _problem(AppConfig config, Category? category) {
+    return Form(
+      key: _problemForm,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (!_emergency)
+          GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.05,
+            children: [
+              for (final c in config.categories.where((c) => !c.isEmergency))
+                InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () {
+                    if (_category == c.key) return;
+                    setState(() {
+                      _category = c.key;
+                      _symptoms.clear();
+                      _guide = null;
+                    });
+                    _loadGuide(c.key);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: _category == c.key ? AppColors.primarySoft : Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: _category == c.key ? AppColors.primary : AppColors.border, width: _category == c.key ? 2 : 1),
+                    ),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(categoryIcon(c.key), color: AppColors.primary),
+                      const SizedBox(height: 6),
+                      Text(categoryName(c.key), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    ]),
+                  ),
+                ),
+            ],
           ),
+        if (category != null && category.symptoms.isNotEmpty) ...[
+          SectionTitle(_emergency ? 'What is happening?' : 'What is happening?'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final s in category.symptoms)
+              FilterChip(
+                label: Text(Lang.isUrdu && s.ur.isNotEmpty ? s.ur : s.en),
+                selected: _symptoms.contains(s.en),
+                onSelected: (on) => setState(() => on ? _symptoms.add(s.en) : _symptoms.remove(s.en)),
+              ),
+          ]),
+        ],
+        const SizedBox(height: 16),
+        field(_details, tr('Describe the problem'), maxLines: 3, maxLength: 1000, hint: tr('When did it start? Any noise, smell or warning light?')),
+        if (!_emergency) ...[
+          Text(tr('Does the car start?'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            emptySelectionAllowed: true,
+            segments: [
+              ButtonSegment(value: 'YES', label: Text(tr('Yes'))),
+              ButtonSegment(value: 'SOMETIMES', label: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Sometimes')))),
+              ButtonSegment(value: 'NO', label: Text(tr('No'))),
+            ],
+            selected: {if (_carStarts != null) _carStarts!},
+            onSelectionChanged: (s) => setState(() => _carStarts = s.firstOrNull),
+          ),
+          const SizedBox(height: 16),
+          Text(tr('Can you drive it to a workshop?'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            emptySelectionAllowed: true,
+            segments: [
+              ButtonSegment(value: 'YES', label: Text(tr('Yes'))),
+              ButtonSegment(value: 'NO', label: Text(tr('No'))),
+            ],
+            selected: {if (_canDrive != null) _canDrive!},
+            onSelectionChanged: (s) => setState(() => _canDrive = s.firstOrNull),
+          ),
+          const SizedBox(height: 16),
+        ],
+        Text(tr('Photos (optional, up to 6)'), style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (var i = 0; i < _photos.length; i++)
+            Stack(children: [
+              ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(_photos[i], width: 72, height: 72, fit: BoxFit.cover)),
+              PositionedDirectional(
+                top: 0,
+                end: 0,
+                child: InkWell(
+                  onTap: () => setState(() => _photos.removeAt(i)),
+                  child: const CircleAvatar(radius: 11, backgroundColor: AppColors.secondary, child: Icon(Icons.close, size: 14, color: Colors.white)),
+                ),
+              ),
+            ]),
+          if (_photos.length < 6)
+            OutlinedButton.icon(
+              onPressed: () async {
+                final more = await pickPhotos(context, max: 6 - _photos.length);
+                setState(() => _photos.addAll(more));
+              },
+              icon: const Icon(Icons.add_a_photo_rounded),
+              label: Text(tr('Add photos')),
+            ),
         ]),
-        const SizedBox(height: 10),
-        Wrap(spacing: 8, runSpacing: 4, children: [
-          for (final symptom in widget.category.symptoms)
-            FilterChip(
-              label: Text(symptom),
-              selected: _symptoms.contains(symptom),
-              onSelected: (on) => setState(() {
-                on ? _symptoms.add(symptom) : _symptoms.remove(symptom);
-                _error = null;
+      ]),
+    );
+  }
+
+  Widget _car() {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final v in _vehicles)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: AppCard(
+            highlighted: _vehicleId == v.id,
+            onTap: () => setState(() => _vehicleId = v.id),
+            child: Row(children: [
+              const Icon(Icons.directions_car_rounded, color: AppColors.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(v.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+                  Text('${v.plate} · ${v.fuel.toLowerCase()} · ${v.mileage} km', style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                ]),
+              ),
+              if (_vehicleId == v.id) const Icon(Icons.check_circle_rounded, color: AppColors.primary),
+            ]),
+          ),
+        ),
+      if (_vehicles.isNotEmpty)
+        OutlinedButton.icon(
+          onPressed: () => setState(() => _vehicleId = _newCar),
+          icon: const Icon(Icons.add_rounded),
+          label: Text(tr('Another car')),
+        ),
+      if (_vehicleId == _newCar) ...[
+        const SizedBox(height: 14),
+        Form(
+          key: _carForm,
+          child: Column(children: [
+            Autocomplete<String>(
+              optionsBuilder: (value) => _makes.where((m) => m.toLowerCase().startsWith(value.text.toLowerCase())),
+              onSelected: (v) => _make.text = v,
+              fieldViewBuilder: (context, controller, focus, _) => Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: TextFormField(
+                  controller: controller,
+                  focusNode: focus,
+                  onChanged: (v) => _make.text = v,
+                  decoration: InputDecoration(labelText: tr('Company')),
+                  validator: (v) => needed(v),
+                ),
+              ),
+            ),
+            field(_model, tr('Car model'), hint: 'Corolla Altis 1.6', validator: needed),
+            field(_year, tr('Year'), type: TextInputType.number, hint: '2021',
+                validator: (v) {
+                  final year = int.tryParse((v ?? '').trim());
+                  return year == null || year < 1950 || year > DateTime.now().year + 1 ? tr('Enter the year of the car.') : null;
+                }),
+            field(_plate, tr('Number plate'), hint: 'LEA-2345', validator: (v) => (v ?? '').trim().length < 2 ? tr('Enter the registration number.') : null),
+            field(_mileage, tr('Mileage (km)'), type: TextInputType.number),
+            DropdownButtonFormField<String>(
+              initialValue: _fuel,
+              decoration: InputDecoration(labelText: tr('Fuel')),
+              items: [for (final f in ['PETROL', 'DIESEL', 'CNG', 'HYBRID', 'ELECTRIC']) DropdownMenuItem(value: f, child: Text(tr(f[0] + f.substring(1).toLowerCase())))],
+              onChanged: (v) => setState(() => _fuel = v ?? 'PETROL'),
+            ),
+            const SizedBox(height: 8),
+            Text(tr('This car will be saved in your garage for next time.'), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+          ]),
+        ),
+      ],
+    ]);
+  }
+
+  Widget _place(AppConfig config) {
+    final fallback = config.areas.firstOrNull;
+    final center = _point ?? (fallback == null ? const LatLng(30.3753, 69.3451) : LatLng(fallback.lat, fallback.lng));
+    return Form(
+      key: _placeForm,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AppMap(
+          center: center,
+          zoom: _point == null ? 11 : 15,
+          height: 220,
+          pins: [if (_point != null) (point: _point!, color: AppColors.danger, icon: Icons.location_on_rounded, label: tr('Your place'))],
+          onTap: (point) => setState(() => _point = point),
+        ),
+        const SizedBox(height: 6),
+        Text(tr('Tap the map to place the pin where your car is.'), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+            onPressed: _locating ? null : _useGps,
+            icon: const Icon(Icons.my_location_rounded),
+            label: Text(_locating ? tr('Finding you…') : tr('Use my GPS')),
+          ),
+          for (final area in config.areas.where((a) => a.zone.isEmpty).take(6))
+            ActionChip(
+              label: Text(area.city),
+              onPressed: () => setState(() {
+                _point = LatLng(area.lat, area.lng);
+                _area = area.label;
               }),
             ),
         ]),
         const SizedBox(height: 16),
-        TextField(
-          controller: _details,
-          minLines: 3,
-          maxLines: 6,
-          maxLength: 1000,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-            labelText: 'Tell us more in your own words',
-            alignLabelWithHint: true,
-            hintText: 'When did it start? Any noise, smell or warning light?',
-            counterText: '',
+        field(_address, tr('Address'), hint: tr('Street, area and city'), validator: (v) => (v ?? '').trim().length < 3 ? tr('Please tell us where you are.') : null),
+        field(_landmark, tr('Landmark (optional)'), hint: tr('Opposite the petrol station')),
+        field(_phone, tr('Mobile number for the mechanic'), type: TextInputType.phone,
+            validator: (v) => RegExp(r'^(\+?92|0)?[\s-]?3\d{2}[\s-]?\d{7}$').hasMatch((v ?? '').trim()) ? null : tr('Enter a Pakistani mobile number, for example 0300 1234567.')),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Text(tr('Only the mechanic you book can see your number and exact address.'), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+        ),
+        if (!_emergency) ...[
+          Text(tr('When?'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(value: false, label: Text(tr('As soon as possible'))),
+              ButtonSegment(value: true, label: Text(tr('Choose a time'))),
+            ],
+            selected: {_scheduled},
+            onSelectionChanged: (s) => setState(() => _scheduled = s.first),
           ),
-        ),
-        const SectionTitle('Does the car start?'),
-        SegmentedButton<String>(
-          showSelectedIcon: false,
-          emptySelectionAllowed: true,
-          segments: const [
-            ButtonSegment(value: 'YES', label: Text('Yes')),
-            ButtonSegment(value: 'SOMETIMES', label: Text('Sometimes')),
-            ButtonSegment(value: 'NO', label: Text('No')),
-          ],
-          selected: {if (_carStarts != null) _carStarts!},
-          onSelectionChanged: (value) => setState(() {
-            _carStarts = value.firstOrNull;
-            _error = null;
-          }),
-        ),
-        const SectionTitle('Add photos if you can (optional)'),
-        Wrap(spacing: 10, runSpacing: 10, children: [
-          for (final photo in _photos)
-            Stack(children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Image.memory(photo, width: 84, height: 84, fit: BoxFit.cover),
+          if (_scheduled)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: OutlinedButton.icon(
+                onPressed: _pickWhen,
+                icon: const Icon(Icons.event_rounded),
+                label: Text(_when == null ? tr('Choose day and time') : dateTime(_when!)),
               ),
-              Positioned(
-                right: 0,
-                top: 0,
-                child: IconButton.filled(
-                  tooltip: 'Remove photo',
-                  visualDensity: VisualDensity.compact,
-                  iconSize: 16,
-                  style: IconButton.styleFrom(backgroundColor: AppColors.secondary),
-                  onPressed: () => setState(() => _photos.remove(photo)),
-                  icon: const Icon(Icons.close_rounded),
+            ),
+          const SizedBox(height: 16),
+        ],
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(18)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(tr(_emergency ? 'Your price (optional)' : 'Offer your price'), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.primaryText)),
+            Text(
+              _guide != null ? tr('Usual price {low} to {high}', {'low': rupees(_guide!.low), 'high': rupees(_guide!.high)}) : tr('Mechanics can accept your price or suggest their own.'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.primaryText, fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            Row(children: [
+              OutlinedButton(onPressed: () => _stepOffer(-500), child: const Text('−500')),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextFormField(
+                  controller: _offer,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                  decoration: InputDecoration(prefixText: 'Rs. ', hintText: _emergency ? tr('Any') : null),
+                  validator: (v) {
+                    final text = (v ?? '').trim();
+                    if (text.isEmpty) return _emergency || _guide != null ? null : tr('Enter your price in rupees.');
+                    return int.tryParse(text) == null || int.parse(text) < 1 ? tr('Enter a whole number of rupees.') : null;
+                  },
                 ),
               ),
+              const SizedBox(width: 8),
+              OutlinedButton(onPressed: () => _stepOffer(500), child: const Text('+500')),
             ]),
-          if (_photos.length < _maxPhotos)
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(fixedSize: const Size(84, 84), padding: EdgeInsets.zero),
-              onPressed: _addPhoto,
-              child: const Icon(Icons.add_a_photo_outlined, semanticLabel: 'Add a photo'),
-            ),
-        ]),
-      ];
-
-  List<Widget> _carStep() {
-    final vehicles = _vehicles;
-    if (vehicles == null) return [const LinearProgressIndicator()];
-    String? required(String? value) => (value ?? '').trim().isEmpty ? 'Required' : null;
-
-    return [
-      for (final vehicle in vehicles)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: AppCard(
-            highlighted: vehicle.id == _vehicleId,
-            onTap: () => setState(() {
-              _vehicleId = vehicle.id;
-              _price.clear();
-            }),
-            child: Row(children: [
-              const Icon(Icons.directions_car_filled_rounded, color: AppColors.primary),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(vehicle.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-                  Text('${vehicle.plate} · ${vehicle.fuel}', style: const TextStyle(color: AppColors.textSecondary)),
-                ]),
-              ),
-              if (vehicle.id == _vehicleId) const Icon(Icons.check_circle_rounded, color: AppColors.primary),
-            ]),
-          ),
-        ),
-      if (vehicles.isNotEmpty)
-        AppCard(
-          highlighted: _vehicleId == null,
-          onTap: () => setState(() {
-            _vehicleId = null;
-            _price.clear();
-          }),
-          child: const Row(children: [
-            Icon(Icons.add_rounded),
-            SizedBox(width: 14),
-            Text('Another car', style: TextStyle(fontWeight: FontWeight.w800)),
-          ]),
-        ),
-      if (_vehicleId == null) ...[
-        const SizedBox(height: 18),
-        TextFormField(
-          controller: _make,
-          textCapitalization: TextCapitalization.words,
-          validator: required,
-          decoration: const InputDecoration(labelText: 'Car company', hintText: 'Toyota'),
-        ),
-        const SizedBox(height: 14),
-        TextFormField(
-          controller: _model,
-          textCapitalization: TextCapitalization.words,
-          validator: required,
-          decoration: const InputDecoration(labelText: 'Car model', hintText: 'Corolla Altis 1.6'),
-        ),
-        const SizedBox(height: 14),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            child: TextFormField(
-              controller: _year,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              validator: (v) {
-                final year = int.tryParse(v ?? '') ?? 0;
-                return year < 1950 || year > 2030 ? 'Enter the year' : null;
-              },
-              decoration: const InputDecoration(labelText: 'Year', hintText: '2021'),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextFormField(
-              controller: _plate,
-              textCapitalization: TextCapitalization.characters,
-              validator: (v) => (v ?? '').trim().length < 2 ? 'Required' : null,
-              decoration: const InputDecoration(labelText: 'Number plate', hintText: 'LEA-2345'),
-            ),
-          ),
-        ]),
-        const SizedBox(height: 14),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            child: DropdownButtonFormField<String>(
-              initialValue: _fuel,
-              decoration: const InputDecoration(labelText: 'Fuel'),
-              items: const [
-                DropdownMenuItem(value: 'PETROL', child: Text('Petrol')),
-                DropdownMenuItem(value: 'DIESEL', child: Text('Diesel')),
-                DropdownMenuItem(value: 'HYBRID', child: Text('Hybrid')),
-                DropdownMenuItem(value: 'ELECTRIC', child: Text('Electric')),
-              ],
-              onChanged: (value) => _fuel = value!,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextFormField(
-              controller: _mileage,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Km driven (optional)'),
-            ),
-          ),
-        ]),
-      ],
-    ];
-  }
-
-  List<Widget> _priceStep() {
-    final estimate = estimatePrice(widget.category, _carName);
-    return [
-      TextFormField(
-        controller: _address,
-        textCapitalization: TextCapitalization.words,
-        validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your location' : null,
-        decoration: const InputDecoration(
-          labelText: 'Where is the car?',
-          hintText: 'Street, area and city',
-          prefixIcon: Icon(Icons.place_outlined),
-        ),
-      ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: _locating ? null : (_position == null ? _useGps : () => setState(() => _position = null)),
-          icon: Icon(_position == null ? Icons.my_location_rounded : Icons.check_circle_rounded, size: 18),
-          label: Text(_locating
-              ? 'Finding you…'
-              : _position == null
-                  ? 'Share my exact location'
-                  : 'Exact location added. Tap to remove'),
-        ),
-      ),
-      const SizedBox(height: 6),
-      TextFormField(
-        controller: _phone,
-        keyboardType: TextInputType.phone,
-        validator: (v) => (v ?? '').trim().length < 8 ? 'Enter a valid phone number' : null,
-        decoration:
-            const InputDecoration(labelText: 'Phone number for the mechanic', prefixIcon: Icon(Icons.phone_outlined)),
-      ),
-      const SizedBox(height: 22),
-      Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(20)),
-        child: Column(children: [
-          const Text('How much do you want to pay?',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.primaryText)),
-          const SizedBox(height: 2),
-          const Text('Mechanics can accept this or send their own price.',
-              textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppColors.primaryText)),
-          const SizedBox(height: 14),
-          Row(children: [
-            IconButton.filledTonal(
-                tooltip: 'Lower by 500', onPressed: () => _changePrice(-500), icon: const Icon(Icons.remove_rounded)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextFormField(
-                controller: _price,
-                textAlign: TextAlign.center,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
-                validator: (v) => (int.tryParse(v ?? '') ?? 0) <= 0 ? 'Enter a price' : null,
-                decoration: const InputDecoration(prefixText: 'Rs. ', hintText: '0'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            IconButton.filledTonal(
-                tooltip: 'Raise by 500', onPressed: () => _changePrice(500), icon: const Icon(Icons.add_rounded)),
-          ]),
-          if (widget.category.hasPriceGuide) ...[
             const SizedBox(height: 12),
-            Text(
-              'Rough guide: ${rupees(estimate.min)} to ${rupees(estimate.max)}. The real cost depends on the repair.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, color: AppColors.primaryText),
-            ),
-          ],
-        ]),
-      ),
-      const SectionTitle('How long can mechanics send offers?'),
-      SegmentedButton<int>(
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(value: 15, label: Text('15 min')),
-          ButtonSegment(value: 30, label: Text('30 min')),
-          ButtonSegment(value: 60, label: Text('1 hour')),
-        ],
-        selected: {_minutes},
-        onSelectionChanged: (value) => setState(() => _minutes = value.first),
-      ),
-      const SectionTitle('Check your request'),
-      AppCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(_carName, style: const TextStyle(fontWeight: FontWeight.w800)),
-          Text([
-            widget.category.label,
-            ..._symptoms,
-            if (_details.text.trim().isNotEmpty) _details.text.trim(),
-          ].join(' · ')),
-          const SizedBox(height: 8),
-          carStartsPill(_carStarts),
-        ]),
-      ),
-    ];
+            Text(tr('Collect offers for'), style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primaryText)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, children: [
+              for (final minutes in [15, 30, 60, 120, 360, 1440].where((m) => m >= config.minOfferMinutes && m <= config.maxOfferMinutes))
+                ChoiceChip(label: Text(duration(minutes)), selected: _minutes == minutes, onSelected: (_) => setState(() => _minutes = minutes)),
+            ]),
+          ]),
+        ),
+      ]),
+    );
   }
+
+  Widget _review() {
+    Widget line(String label, String value) => value.isEmpty
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 110, child: Text(label, style: const TextStyle(color: AppColors.textSecondary))),
+              Expanded(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600))),
+            ]),
+          );
+    return AppCard(
+      child: Column(children: [
+        line(tr('Problem'), '${categoryName(_category ?? '')}: ${[..._symptoms, _details.text.trim()].where((s) => s.isNotEmpty).join(', ')}'),
+        line(tr('Car'), _carName),
+        if (_carStarts != null) line(tr('Car starts'), tr({'YES': 'Yes', 'SOMETIMES': 'Sometimes', 'NO': 'No'}[_carStarts]!)),
+        line(tr('Photos'), _photos.isEmpty ? '' : '${_photos.length}'),
+        line(tr('Address'), [_address.text.trim(), _landmark.text.trim()].where((s) => s.isNotEmpty).join(', ')),
+        line(tr('Position'), _point == null ? tr('Not shared') : tr('Pin on the map')),
+        line(tr('When'), _scheduled && _when != null ? dateTime(_when!) : tr('As soon as possible')),
+        line(tr('Your price'), _offer.text.trim().isEmpty ? '' : rupees(int.tryParse(_offer.text.trim()))),
+        line(tr('Offers for'), duration(_minutes)),
+      ]),
+    );
+  }
+}
+
+class _EmergencyNotice extends StatelessWidget {
+  const _EmergencyNotice();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: AppColors.dangerSoft, borderRadius: BorderRadius.circular(16)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('This is not the police or an ambulance.'), style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text(tr('If somebody is in danger, call the emergency services first.')),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (number, label) in [('1122', 'Rescue 1122'), ('15', 'Police 15'), ('130', 'Motorway police 130')])
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40), foregroundColor: AppColors.danger),
+                  onPressed: () => callPhone(number),
+                  icon: const Icon(Icons.call_rounded, size: 18),
+                  label: Text(tr(label)),
+                ),
+            ]),
+          ]),
+        ),
+      );
 }

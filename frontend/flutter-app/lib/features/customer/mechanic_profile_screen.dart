@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/format.dart';
+import '../../core/l10n.dart';
 import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/common.dart';
 
+/// What a customer may know about a mechanic before booking: no phone number, no address.
 class MechanicProfileScreen extends StatefulWidget {
   final String mechanicId;
   const MechanicProfileScreen({super.key, required this.mechanicId});
@@ -13,77 +16,92 @@ class MechanicProfileScreen extends StatefulWidget {
 }
 
 class _MechanicProfileScreenState extends State<MechanicProfileScreen> {
-  late final Future<(AppUser, List<Review>)> _profile = _load();
+  AppUser? _mechanic;
+  List<Review> _reviews = [];
+  String? _error;
 
-  Future<(AppUser, List<Review>)> _load() async {
-    final data = await ApiClient.get('/auth/mechanics/${widget.mechanicId}');
-    return (AppUser.fromJson(data['mechanic']), [for (final r in data['reviews']) Review.fromJson(r)]);
+  @override
+  void initState() {
+    super.initState();
+    ApiClient.get('/auth/mechanics/${widget.mechanicId}').then((data) {
+      final map = Json.from(data as Map);
+      if (!mounted) return;
+      setState(() {
+        _mechanic = AppUser.fromJson(Json.from(map['mechanic'] as Map));
+        _reviews = [for (final r in map['reviews'] as List) Review.fromJson(Json.from(r as Map))];
+      });
+    }).catchError((Object e) {
+      if (mounted) setState(() => _error = '$e');
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final m = _mechanic;
     return Scaffold(
-      appBar: AppBar(title: const Text('Mechanic')),
-      body: FutureBuilder(
-        future: _profile,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Padding(padding: const EdgeInsets.all(20), child: ErrorBanner('${snapshot.error}'));
-          }
-          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-          final (mechanic, reviews) = snapshot.data!;
-
-          return ListView(padding: const EdgeInsets.all(20), children: [
-            Center(child: Avatar(mechanic.name, radius: 40)),
-            const SizedBox(height: 12),
-            Text(mechanic.name,
-                textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-            if (mechanic.workshopName.isNotEmpty)
-              Text(mechanic.workshopName,
-                  textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSecondary)),
-            if (mechanic.address.isNotEmpty)
-              Text(mechanic.address,
-                  textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSecondary)),
-            const SizedBox(height: 20),
-            AppCard(
-              child: Row(children: [
-                _fact(mechanic.reviewCount > 0 ? mechanic.rating.toStringAsFixed(1) : 'New', 'Rating'),
-                _fact('${mechanic.completedJobs}', 'Jobs done'),
-                _fact(mechanic.experienceYears > 0 ? '${mechanic.experienceYears} yrs' : '—', 'Experience'),
-              ]),
-            ),
-            if (mechanic.bio.isNotEmpty) ...[const SectionTitle('About'), Text(mechanic.bio)],
-            if (mechanic.specializations.isNotEmpty) ...[
-              const SectionTitle('Skills'),
-              Wrap(spacing: 8, runSpacing: 8, children: [for (final s in mechanic.specializations) Pill.good(s)]),
-            ],
-            const SectionTitle('Reviews'),
-            if (reviews.isEmpty)
-              const Text('No written reviews yet.', style: TextStyle(color: AppColors.textSecondary)),
-            for (final review in reviews)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: AppCard(
+      appBar: AppBar(title: Text(tr('Mechanic'))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (_error != null) ErrorBanner(_error!),
+        if (m == null && _error == null) const Skeleton(count: 2, height: 140),
+        if (m != null) ...[
+          AppCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Avatar(m.name, radius: 30, fileId: m.avatarId),
+                const SizedBox(width: 14),
+                Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
-                      Expanded(
-                          child: Text(review.customerName, style: const TextStyle(fontWeight: FontWeight.w800))),
-                      const Icon(Icons.star_rounded, size: 18, color: AppColors.star),
-                      Text('${review.rating}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      Flexible(child: Text(m.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+                      if (m.verificationStatus == 'VERIFIED') ...[const SizedBox(width: 6), Pill.good(tr('Verified'))],
                     ]),
-                    if (review.comment.isNotEmpty) Text(review.comment),
+                    Text(m.workshopName.isEmpty ? tr('Mobile mechanic') : m.workshopName, style: const TextStyle(color: AppColors.textSecondary)),
+                    const SizedBox(height: 4),
+                    RatingText(m),
                   ]),
                 ),
+              ]),
+              const SizedBox(height: 14),
+              Row(children: [
+                _fact(tr('Jobs done'), '${m.completedJobs}'),
+                _fact(tr('Experience'), m.experienceYears > 0 ? tr('{n} years', {'n': m.experienceYears}) : '–'),
+                _fact(tr('Reviews'), '${m.reviewCount}'),
+              ]),
+              if (m.bio.isNotEmpty) ...[const SizedBox(height: 12), Text(m.bio)],
+              if (m.specializations.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 8, children: [for (final s in m.specializations) Pill(s)]),
+              ],
+              if (m.serviceCategories.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 8, children: [for (final c in m.serviceCategories) Pill.good(categoryName(c))]),
+              ],
+            ]),
+          ),
+          const SectionTitle('Customer reviews'),
+          if (_reviews.isEmpty) Text(tr('No reviews yet'), style: const TextStyle(color: AppColors.textSecondary)),
+          for (final r in _reviews)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AppCard(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(child: Text(r.customerName, style: const TextStyle(fontWeight: FontWeight.w800))),
+                    for (var i = 1; i <= 5; i++) Icon(i <= r.rating ? Icons.star_rounded : Icons.star_outline_rounded, size: 18, color: AppColors.star),
+                  ]),
+                  if (r.comment.isNotEmpty) Text(r.comment),
+                  if (r.at != null) Text(date(r.at!), style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                ]),
               ),
-          ]);
-        },
-      ),
+            ),
+        ],
+      ]),
     );
   }
 
-  Widget _fact(String value, String label) => Expanded(
+  Widget _fact(String label, String value) => Expanded(
         child: Column(children: [
-          Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+          Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
         ]),
       );

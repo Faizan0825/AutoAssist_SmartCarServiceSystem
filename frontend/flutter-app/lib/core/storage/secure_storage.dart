@@ -30,6 +30,9 @@ class SecureStorageService {
     return jsonDecode(raw) as Map<String, dynamic>;
   }
 
+  static Future<String?> read(String key) => _storage.read(key: key);
+  static Future<void> write(String key, String value) => _storage.write(key: key, value: value);
+
   static Future<void> clearSession() async {
     await _storage.delete(key: _tokenKey);
     await _storage.delete(key: _refreshKey);

@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../constants/api_constants.dart';
 import '../session.dart';
-import 'api_endpoints.dart';
 
 /// An error with a message that can be shown to the user.
 class ApiException implements Exception {
@@ -19,30 +19,66 @@ class ApiClient {
   static Future<bool>? _refreshing;
 
   static Future<dynamic> get(String endpoint) => _request('GET', endpoint);
-  static Future<dynamic> post(String endpoint, Map<String, dynamic> body) => _request('POST', endpoint, body);
+  static Future<dynamic> post(String endpoint, [Map<String, dynamic> body = const {}]) =>
+      _request('POST', endpoint, body: body);
   static Future<dynamic> patch(String endpoint, [Map<String, dynamic> body = const {}]) =>
-      _request('PATCH', endpoint, body);
+      _request('PATCH', endpoint, body: body);
+  static Future<dynamic> put(String endpoint, [Map<String, dynamic> body = const {}]) =>
+      _request('PUT', endpoint, body: body);
+  static Future<dynamic> delete(String endpoint) => _request('DELETE', endpoint);
 
-  static Future<dynamic> _request(String method, String endpoint, [Map<String, dynamic>? body]) async {
+  /// Stores a photo or document and returns its ID. [purpose] is AVATAR, VEHICLE, REQUEST, JOB, CHAT, COMPLAINT or IDENTITY.
+  static Future<String> upload(String purpose, Uint8List bytes) async {
+    final data = await _request('POST', '/files?purpose=$purpose', bytes: bytes);
+    return (data as Map)['id'] as String;
+  }
+
+  /// Ends the session on the server. One attempt only, so that an expired token cannot start a renewal.
+  static Future<void> signOutRemotely(String token, String refreshToken) async {
+    try {
+      await http
+          .post(Uri.parse('${ApiConstants.baseUrl}/auth/logout'),
+              headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+              body: jsonEncode({'refreshToken': refreshToken}))
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // Offline: the local session still ends
+    }
+  }
+
+  /// Files are private: they are loaded with the session instead of a plain link.
+  static Future<Uint8List> download(String fileId) async {
     final usedToken = Session.token;
-    var response = await _send(method, endpoint, body);
+    var response = await _send('GET', '/files/$fileId');
+    if (response.statusCode == 401 && usedToken != null && await _refreshSession(usedToken)) {
+      response = await _send('GET', '/files/$fileId');
+    }
+    if (response.statusCode != 200) throw ApiException('The file could not be loaded.', response.statusCode);
+    return response.bodyBytes;
+  }
 
-    if (response.statusCode == 401 && usedToken != null) {
-      if (await _refreshSession(usedToken)) {
-        response = await _send(method, endpoint, body);
-      }
+  static Future<dynamic> _request(String method, String endpoint, {Map<String, dynamic>? body, Uint8List? bytes}) async {
+    final usedToken = Session.token;
+    var response = await _send(method, endpoint, body: body, bytes: bytes);
+
+    if (response.statusCode == 401 && usedToken != null && !endpoint.startsWith('/auth/login')) {
+      if (await _refreshSession(usedToken)) response = await _send(method, endpoint, body: body, bytes: bytes);
     }
     return _read(response);
   }
 
-  static Future<http.Response> _send(String method, String endpoint, Map<String, dynamic>? body) async {
+  static Future<http.Response> _send(String method, String endpoint, {Map<String, dynamic>? body, Uint8List? bytes}) async {
     final request = http.Request(method, Uri.parse('${ApiConstants.baseUrl}$endpoint'));
-    request.headers['Content-Type'] = 'application/json';
+    request.headers['Content-Type'] = bytes != null ? 'application/octet-stream' : 'application/json';
     if (Session.token != null) request.headers['Authorization'] = 'Bearer ${Session.token}';
-    if (body != null) request.body = jsonEncode(body);
+    if (bytes != null) {
+      request.bodyBytes = bytes;
+    } else if (body != null) {
+      request.body = jsonEncode(body);
+    }
 
     try {
-      final streamed = await request.send().timeout(ApiConstants.timeout);
+      final streamed = await request.send().timeout(bytes != null ? const Duration(minutes: 2) : ApiConstants.timeout);
       return await http.Response.fromStream(streamed).timeout(ApiConstants.timeout);
     } on TimeoutException {
       throw ApiException('The server is taking too long to answer. Please try again.');
@@ -72,7 +108,7 @@ class ApiClient {
   static Future<bool> _renewTokens() async {
     final refreshToken = Session.refreshToken;
     if (refreshToken != null) {
-      final response = await _send('POST', ApiEndpoints.refresh, {'refreshToken': refreshToken});
+      final response = await _send('POST', '/auth/refresh', body: {'refreshToken': refreshToken});
       if (response.statusCode == 200) {
         await Session.start(_read(response) as Map<String, dynamic>);
         return true;

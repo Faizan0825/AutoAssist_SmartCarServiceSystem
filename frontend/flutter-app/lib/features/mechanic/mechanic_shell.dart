@@ -1,17 +1,35 @@
-import 'dart:async';
 import 'package:material_ui/material_ui.dart';
+import '../../core/config.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/repair_options.dart';
+import '../../core/format.dart';
+import '../../core/l10n.dart';
+import '../../core/location.dart';
 import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
-import '../../core/network/api_endpoints.dart';
 import '../../core/network/socket_service.dart';
+import '../../core/session.dart';
 import '../../core/widgets/common.dart';
 import '../account/account_screen.dart';
-import '../chat/conversations_screen.dart';
-import 'job_screen.dart';
+import '../account/notifications_screen.dart';
+import '../chat/chat_screen.dart';
+import 'active_jobs_screen.dart';
+import 'earnings_screen.dart';
+import 'job_details_screen.dart';
+import 'my_offers_screen.dart';
 
-/// The mechanic's side of the app.
+/// Where a notification leads for a mechanic: a booked job, a job with an offer, or a chat.
+void openMechanicTarget(BuildContext context, AppNotification n) {
+  final requestId = n.data['requestId'];
+  final conversation = n.data['conversationId'];
+  Widget? page;
+  if (conversation is String) {
+    page = ChatScreen(conversationId: conversation, title: n.title);
+  } else if (requestId is String) {
+    page = JobRouter(requestId: requestId);
+  }
+  if (page != null) Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page!));
+}
+
 class MechanicShell extends StatefulWidget {
   const MechanicShell({super.key});
 
@@ -26,239 +44,173 @@ class _MechanicShellState extends State<MechanicShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(index: _tab, children: const [
-        _JobsTab(),
-        _OffersTab(),
+        FindJobsScreen(),
+        MyOffersScreen(),
+        ActiveJobsScreen(),
         ConversationsScreen(),
-        AccountScreen(),
+        _MechanicAccount(),
       ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (index) => setState(() => _tab = index),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.search_rounded), label: 'Find jobs'),
-          NavigationDestination(icon: Icon(Icons.local_offer_outlined), label: 'My offers'),
-          NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), label: 'Messages'),
-          NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Account'),
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: [
+          NavigationDestination(icon: const Icon(Icons.search_rounded), selectedIcon: const Icon(Icons.search_rounded), label: tr('Find jobs')),
+          NavigationDestination(icon: const Icon(Icons.local_offer_outlined), selectedIcon: const Icon(Icons.local_offer_rounded), label: tr('My offers')),
+          NavigationDestination(icon: const Icon(Icons.build_outlined), selectedIcon: const Icon(Icons.build_rounded), label: tr('Active jobs')),
+          NavigationDestination(icon: const Icon(Icons.chat_bubble_outline_rounded), selectedIcon: const Icon(Icons.chat_bubble_rounded), label: tr('Messages')),
+          NavigationDestination(icon: const Icon(Icons.person_outline_rounded), selectedIcon: const Icon(Icons.person_rounded), label: tr('Account')),
         ],
       ),
     );
   }
 }
 
-void _openJob(BuildContext context, String requestId) =>
-    Navigator.push(context, MaterialPageRoute(builder: (_) => JobScreen(requestId: requestId)));
-
-class _JobsTab extends StatefulWidget {
-  const _JobsTab();
+/// The account tab of a mechanic also holds the earnings.
+class _MechanicAccount extends StatelessWidget {
+  const _MechanicAccount();
 
   @override
-  State<_JobsTab> createState() => _JobsTabState();
-}
-
-class _JobsTabState extends State<_JobsTab> with LiveReload {
-  List<RepairRequest>? _requests;
-  Set<String> _offered = {};
-  String? _error;
-  bool _waitingForApproval = false;
-  String? _category;
-  bool _highestPrice = false;
-  Timer? _expiryCheck;
-
-  @override
-  void initState() {
-    super.initState();
-    // Hides jobs whose time for offers has run out
-    _expiryCheck = Timer.periodic(const Duration(seconds: 20), (_) => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _expiryCheck?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Future<void> reload() async {
-    try {
-      final list = await ApiClient.get('${ApiEndpoints.requests}?limit=50');
-      final bids = await ApiClient.get(ApiEndpoints.myBids);
-      if (!mounted) return;
-      setState(() {
-        _requests = [for (final r in list['requests']) RepairRequest.fromJson(r)];
-        _offered = {
-          for (final o in [for (final b in bids) Offer.fromJson(b)])
-            if (o.status != 'REJECTED') o.requestId
-        };
-        _error = null;
-        _waitingForApproval = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _waitingForApproval = e.statusCode == 403;
-        _error = _waitingForApproval ? null : e.message;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final open = (_requests ?? []).where((r) => r.isOpen && !r.isExpired).toList();
-    final mine = (_requests ?? []).where((r) => r.isActive && !r.isOpen).toList();
-    final jobs = open.where((r) => _category == null || r.category == _category).toList();
-    if (_highestPrice) jobs.sort((a, b) => (b.price ?? 0).compareTo(a.price ?? 0));
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Find jobs'),
-        actions: [
-          TextButton.icon(
-            onPressed: () => setState(() => _highestPrice = !_highestPrice),
-            icon: const Icon(Icons.swap_vert_rounded, size: 18),
-            label: Text(_highestPrice ? 'Highest price first' : 'Newest first'),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Column(children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-          child: Row(children: [
-            for (final (value, label) in [
-              (null, 'All'),
-              for (final c in repairCategories) (c.value, c.label),
-            ])
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(label),
-                  selected: _category == value,
-                  onSelected: (_) => setState(() => _category = value),
-                ),
-              ),
-          ]),
-        ),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: reload,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-              children: [
-                if (_error != null) ErrorBanner(_error!),
-                if (_waitingForApproval)
-                  const EmptyState(
-                    icon: Icons.verified_user_outlined,
-                    title: 'Your account is being checked',
-                    message: 'You will see jobs here after an admin approves you. '
-                        'Complete your profile under Account while you wait.',
-                  )
-                else if (_requests == null && _error == null)
-                  const LinearProgressIndicator(),
-                if (mine.isNotEmpty) ...[
-                  const Text('Your current jobs', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 10),
-                  for (final job in mine) _card(job, requestStatusPill(job)),
-                  const SectionTitle('New jobs'),
-                ],
-                if (_requests != null && jobs.isEmpty)
-                  EmptyState(
-                    icon: Icons.search_off_rounded,
-                    title: open.isEmpty ? 'No open jobs right now' : 'No jobs of this type',
-                    message: open.isEmpty ? 'New jobs appear here by themselves.' : 'Tap "All" to see the other jobs.',
-                  ),
-                for (final job in jobs)
-                  _card(job, _offered.contains(job.id) ? const Pill('Offer sent') : const SizedBox.shrink()),
-              ],
+  Widget build(BuildContext context) => Column(children: [
+        const Expanded(child: AccountScreen()),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const EarningsScreen())),
+              icon: const Icon(Icons.payments_outlined),
+              label: Text(tr('My earnings')),
             ),
           ),
         ),
-      ]),
-    );
-  }
-
-  Widget _card(RepairRequest job, Widget badge) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: RequestCard(
-            request: job, showCustomer: true, badges: [badge], onTap: () => _openJob(context, job.id)),
-      );
+      ]);
 }
 
-class _OffersTab extends StatefulWidget {
-  const _OffersTab();
+class FindJobsScreen extends StatefulWidget {
+  const FindJobsScreen({super.key});
 
   @override
-  State<_OffersTab> createState() => _OffersTabState();
+  State<FindJobsScreen> createState() => _FindJobsScreenState();
 }
 
-class _OffersTabState extends State<_OffersTab> with LiveReload {
-  List<Offer>? _offers;
+class _FindJobsScreenState extends State<FindJobsScreen> with LiveReload {
+  List<RepairRequest>? _jobs;
+  List<Offer> _offers = [];
   String? _error;
+  String _category = '';
+  String _sort = 'newest';
+  bool _toggling = false;
+
+  @override
+  bool reactsTo(LiveEvent event) => event.name != 'new_message' && event.name != 'mechanic_location' && event.name != 'messages_read';
 
   @override
   Future<void> reload() async {
     try {
-      final bids = await ApiClient.get(ApiEndpoints.myBids);
+      final results = await Future.wait([ApiClient.get('/requests?limit=50'), ApiClient.get('/bids/my'), Session.refreshProfile()]);
       if (!mounted) return;
       setState(() {
-        _offers = [for (final b in bids) Offer.fromJson(b)];
+        _jobs = [for (final r in Json.from(results[0] as Map)['requests'] as List) RepairRequest.fromJson(Json.from(r as Map))];
+        _offers = [for (final o in results[1] as List) Offer.fromJson(Json.from(o as Map))];
         _error = null;
       });
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
     }
+  }
+
+  Future<void> _toggle(bool online) async {
+    setState(() => _toggling = true);
+    try {
+      final point = online ? await currentPosition() : null;
+      await ApiClient.patch('/auth/availability', {
+        'isAvailable': online,
+        if (point != null) 'coordinates': [point.longitude, point.latitude],
+      });
+      showMessage(online ? tr('You are online. New jobs appear here.') : tr('You are offline. Customers do not see you.'));
+      await reload();
+    } catch (e) {
+      showMessage('$e');
+    }
+    if (mounted) setState(() => _toggling = false);
   }
 
   @override
   Widget build(BuildContext context) {
+    final user = Session.user.value!;
+    final config = AppConfig.value!;
+    final open = (_jobs ?? const <RepairRequest>[]).where((r) => r.isOpen && !r.isExpired && r.mechanic == null).where((r) => _category.isEmpty || r.category == _category).toList()
+      ..sort((a, b) => switch (_sort) {
+            'price' => (b.price ?? 0).compareTo(a.price ?? 0),
+            'nearest' => (a.distanceKm ?? 1e9).compareTo(b.distanceKm ?? 1e9),
+            _ => (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000)),
+          });
+    final myOffer = {for (final o in _offers.where((o) => o.isPending)) o.requestId: o};
     return Scaffold(
-      appBar: AppBar(title: const Text('My offers')),
+      appBar: AppBar(
+        title: Text(tr('Find jobs')),
+        actions: [
+          const NotificationBell(openTarget: openMechanicTarget),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 12),
+            child: Row(children: [
+              Text(user.isAvailable ? tr('Online') : tr('Offline'), style: TextStyle(fontWeight: FontWeight.w800, color: user.isAvailable ? AppColors.primary : AppColors.textSecondary)),
+              Switch(value: user.isAvailable, onChanged: _toggling ? null : _toggle),
+            ]),
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: reload,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          children: [
-            if (_error != null) ErrorBanner(_error!),
-            if (_offers == null && _error == null) const LinearProgressIndicator(),
-            if (_offers?.isEmpty ?? false)
-              const EmptyState(
-                icon: Icons.local_offer_outlined,
-                title: 'No offers yet',
-                message: 'Open a job and send your price.',
-              ),
-            for (final offer in _offers ?? <Offer>[])
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          if (_error != null) ErrorBanner(_error!),
+          if (!user.isAvailable)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: StatusBanner(icon: Icons.wifi_off_rounded, title: tr('You are offline'), message: tr('Go online to see new jobs and send offers.'), warning: true),
+            ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: AppCard(
-                  onTap: offer.requestId.isEmpty ? null : () => _openJob(context, offer.requestId),
-                  child: Row(children: [
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(offer.request?.carName ?? 'Car', style: const TextStyle(fontWeight: FontWeight.w800)),
-                        Text('${categoryLabel(offer.request?.category ?? '')}: ${offer.request?.description ?? ''}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: AppColors.textSecondary)),
-                        const SizedBox(height: 4),
-                        Text('Your offer: ${rupees(offer.total)}',
-                            style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.primary)),
-                      ]),
-                    ),
-                    const SizedBox(width: 10),
-                    switch (offer.status) {
-                      'ACCEPTED' when offer.request?.status == 'COMPLETED' => const Pill('Finished'),
-                      'ACCEPTED' => const Pill.good('You got the job'),
-                      'REJECTED' => const Pill('Not chosen'),
-                      _ when offer.request?.status == 'CANCELLED' => const Pill('Cancelled'),
-                      _ => const Pill.warning('Waiting for customer'),
-                    },
-                  ]),
-                ),
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: ChoiceChip(label: Text(tr('All problems')), selected: _category.isEmpty, onSelected: (_) => setState(() => _category = '')),
               ),
-          ],
-        ),
+              for (final c in config.categories)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 8),
+                  child: ChoiceChip(label: Text(categoryName(c.key)), selected: _category == c.key, onSelected: (_) => setState(() => _category = c.key)),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 10),
+          Row(children: [
+            Text('${tr('Sort')}: ', style: const TextStyle(color: AppColors.textSecondary)),
+            for (final (value, label) in [('newest', 'Newest'), ('nearest', 'Nearest'), ('price', 'Highest price')])
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: ChoiceChip(label: Text(tr(label)), selected: _sort == value, onSelected: (_) => setState(() => _sort = value)),
+              ),
+          ]),
+          const SizedBox(height: 12),
+          if (_jobs == null && _error == null) const Skeleton(),
+          if (_jobs != null && open.isEmpty)
+            EmptyState(
+              icon: Icons.search_off_rounded,
+              title: tr(user.isAvailable ? 'No open jobs right now' : 'You are offline'),
+              message: tr('New jobs appear here automatically.'),
+            ),
+          for (final r in open)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: RequestCard(
+                request: r,
+                showCustomer: true,
+                badges: [if (r.isEmergency) Pill.bad(tr('Emergency')), if (myOffer.containsKey(r.id)) Pill.good(tr('Offer sent'))],
+                onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => JobDetailsScreen(requestId: r.id))).then((_) => reload()),
+              ),
+            ),
+        ]),
       ),
     );
   }

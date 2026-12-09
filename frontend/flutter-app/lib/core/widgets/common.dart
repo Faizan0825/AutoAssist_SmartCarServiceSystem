@@ -1,8 +1,14 @@
+import 'dart:typed_data';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../constants/app_colors.dart';
-import '../constants/repair_options.dart';
+import '../format.dart';
+import '../l10n.dart';
 import '../models/models.dart';
+import '../network/api_client.dart';
 
 final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
@@ -19,12 +25,12 @@ Future<void> _open(Uri uri, String failure) async {
   showMessage(failure);
 }
 
-void callPhone(String phone) =>
-    _open(Uri(scheme: 'tel', path: phone.replaceAll(RegExp(r'[\s-]'), '')), 'Could not open the phone app. Number: $phone');
+void callPhone(String phone) => _open(Uri(scheme: 'tel', path: phone.replaceAll(RegExp(r'[\s-]'), '')),
+    tr('Could not open the phone app. Number: {phone}', {'phone': formatPhone(phone)}));
 
 void openDirections(String destination) => _open(
       Uri.https('www.google.com', '/maps/dir/', {'api': '1', 'destination': destination}),
-      'Could not open the maps app.',
+      tr('Could not open the maps app.'),
     );
 
 Future<bool> confirmAction(BuildContext context,
@@ -35,12 +41,51 @@ Future<bool> confirmAction(BuildContext context,
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Go back')),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Go back'))),
         TextButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
       ],
     ),
   );
   return confirmed ?? false;
+}
+
+/// Asks for a short text, for example the reason of a cancellation. Returns null when the person goes back.
+Future<String?> askText(BuildContext context,
+    {required String title, required String label, required String action, int minLength = 3, int maxLength = 500}) {
+  final controller = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (context) {
+      String? error;
+      return StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: Text(title),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 4,
+            maxLength: maxLength,
+            decoration: InputDecoration(labelText: label, errorText: error),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Go back'))),
+            TextButton(
+              onPressed: () {
+                final text = controller.text.trim();
+                if (text.length < minLength) {
+                  setState(() => error = tr('Please write at least {n} characters.', {'n': minLength}));
+                } else {
+                  Navigator.pop(context, text);
+                }
+              },
+              child: Text(action),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class AppCard extends StatelessWidget {
@@ -57,10 +102,7 @@ class AppCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(
-          color: highlighted ? AppColors.primary : AppColors.border,
-          width: highlighted ? 2 : 1,
-        ),
+        side: BorderSide(color: highlighted ? AppColors.primary : AppColors.border, width: highlighted ? 2 : 1),
       ),
       child: InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.all(16), child: child)),
     );
@@ -74,7 +116,7 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 24, bottom: 10),
-        child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        child: Text(tr(text), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
       );
 }
 
@@ -97,32 +139,35 @@ class StatusBanner extends StatelessWidget {
   final IconData icon;
   final String title;
   final String message;
-  const StatusBanner({super.key, required this.icon, required this.title, required this.message});
+  final bool warning;
+  const StatusBanner({super.key, required this.icon, required this.title, required this.message, this.warning = false});
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(18)),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, color: AppColors.primary, size: 28),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.primaryText)),
-              const SizedBox(height: 2),
-              Text(message, style: const TextStyle(color: AppColors.primaryText)),
-            ]),
-          ),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final color = warning ? AppColors.warningText : AppColors.primaryText;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+          color: warning ? AppColors.warningSoft : AppColors.primarySoft, borderRadius: BorderRadius.circular(18)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, color: warning ? AppColors.warningText : AppColors.primary, size: 28),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: color)),
+            if (message.isNotEmpty) ...[const SizedBox(height: 2), Text(message, style: TextStyle(color: color))],
+          ]),
+        ),
+      ]),
+    );
+  }
 }
 
 class EmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
   final String message;
-  const EmptyState({super.key, required this.icon, required this.title, required this.message});
+  const EmptyState({super.key, required this.icon, required this.title, this.message = ''});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -131,10 +176,29 @@ class EmptyState extends StatelessWidget {
           Icon(icon, size: 44, color: AppColors.textSecondary),
           const SizedBox(height: 14),
           Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
-          Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSecondary)),
+          if (message.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSecondary)),
+          ],
         ]),
       );
+}
+
+/// Grey blocks while a screen loads.
+class Skeleton extends StatelessWidget {
+  final int count;
+  final double height;
+  const Skeleton({super.key, this.count = 3, this.height = 96});
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        for (var i = 0; i < count; i++)
+          Container(
+            height: height,
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(color: AppColors.muted, borderRadius: BorderRadius.circular(18)),
+          ),
+      ]);
 }
 
 class Pill extends StatelessWidget {
@@ -162,35 +226,148 @@ class Pill extends StatelessWidget {
 }
 
 Widget carStartsPill(String? value) => switch (value) {
-      'YES' => const Pill.good('Car starts'),
-      'SOMETIMES' => const Pill.warning('Starts sometimes'),
-      'NO' => const Pill.bad("Car doesn't start"),
+      'YES' => Pill.good(tr('Car starts')),
+      'SOMETIMES' => Pill.warning(tr('Starts sometimes')),
+      'NO' => Pill.bad(tr("Car doesn't start")),
       _ => const SizedBox.shrink(),
     };
 
-Widget requestStatusPill(RepairRequest request) => switch (request.status) {
-      'OPEN' || 'BIDDING' =>
-        request.isExpired ? const Pill('Time for offers is over') : const Pill.warning('Collecting offers'),
-      'ASSIGNED' => const Pill.good('Mechanic booked'),
-      'IN_PROGRESS' => const Pill.good('Repair started'),
-      'COMPLETED' => const Pill('Finished'),
-      _ => const Pill('Cancelled'),
-    };
+Widget requestStatusPill(RepairRequest request) {
+  final text = request.isExpired && request.isOpen ? tr('Time ran out') : statusLabel(request.status);
+  if (request.isExpired) return Pill(text);
+  return switch (request.status) {
+    'OPEN' || 'BIDDING' => Pill.warning(text),
+    'DISPUTED' => Pill.bad(text),
+    'CANCELLED' || 'EXPIRED' || 'REFUNDED' => Pill(text),
+    _ => Pill.good(text),
+  };
+}
+
+/// A photo, video thumbnail placeholder or document stored privately on the server.
+class PrivateImage extends StatefulWidget {
+  final String fileId;
+  final double size;
+  final double radius;
+  final bool circle;
+  const PrivateImage(this.fileId, {super.key, this.size = 72, this.radius = 12, this.circle = false});
+
+  static final _cache = <String, Future<Uint8List>>{};
+
+  static Future<Uint8List> load(String id) => _cache.putIfAbsent(id, () {
+        final future = ApiClient.download(id);
+        future.catchError((Object _) {
+          _cache.remove(id);
+          return Uint8List(0);
+        });
+        return future;
+      });
+
+  @override
+  State<PrivateImage> createState() => _PrivateImageState();
+}
+
+class _PrivateImageState extends State<PrivateImage> {
+  late Future<Uint8List> _bytes = PrivateImage.load(widget.fileId);
+
+  @override
+  void didUpdateWidget(PrivateImage old) {
+    super.didUpdateWidget(old);
+    if (old.fileId != widget.fileId) _bytes = PrivateImage.load(widget.fileId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget box(Widget child) => ClipRRect(
+          borderRadius: BorderRadius.circular(widget.circle ? widget.size : widget.radius),
+          child: SizedBox(width: widget.size, height: widget.size, child: child),
+        );
+    return FutureBuilder<Uint8List>(
+      future: _bytes,
+      builder: (context, snapshot) {
+        if (snapshot.hasError || (snapshot.hasData && snapshot.data!.isEmpty)) {
+          return box(ColoredBox(color: AppColors.muted, child: Icon(Icons.broken_image_outlined, size: widget.size / 3)));
+        }
+        if (!snapshot.hasData) return box(const ColoredBox(color: AppColors.muted));
+        return GestureDetector(
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (context) => Dialog(
+              backgroundColor: Colors.black,
+              child: InteractiveViewer(child: Image.memory(snapshot.data!, errorBuilder: (_, __, ___) => const Icon(Icons.description_outlined, color: Colors.white, size: 64))),
+            ),
+          ),
+          child: box(Image.memory(snapshot.data!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const ColoredBox(color: AppColors.muted, child: Icon(Icons.description_outlined)))),
+        );
+      },
+    );
+  }
+}
+
+/// Photos of a job, a request or a chat.
+class PhotoWrap extends StatelessWidget {
+  final List<String> ids;
+  final double size;
+  const PhotoWrap(this.ids, {super.key, this.size = 80});
+
+  @override
+  Widget build(BuildContext context) =>
+      Wrap(spacing: 8, runSpacing: 8, children: [for (final id in ids) PrivateImage(id, size: size)]);
+}
+
+final _picker = ImagePicker();
+
+/// Lets the person take or choose pictures. Returns the bytes of up to [max] images.
+Future<List<Uint8List>> pickPhotos(BuildContext context, {int max = 6, bool camera = true}) async {
+  final source = await showModalBottomSheet<ImageSource>(
+    context: context,
+    builder: (context) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (camera)
+          ListTile(
+            leading: const Icon(Icons.photo_camera_rounded),
+            title: Text(tr('Take a photo')),
+            onTap: () => Navigator.pop(context, ImageSource.camera),
+          ),
+        ListTile(
+          leading: const Icon(Icons.photo_library_rounded),
+          title: Text(tr('Choose from the gallery')),
+          onTap: () => Navigator.pop(context, ImageSource.gallery),
+        ),
+      ]),
+    ),
+  );
+  if (source == null) return [];
+  try {
+    final files = source == ImageSource.camera
+        ? [if (await _picker.pickImage(source: source, maxWidth: 1600, imageQuality: 80) case final file?) file]
+        : await _picker.pickMultiImage(maxWidth: 1600, imageQuality: 80, limit: max);
+    return [for (final file in files.take(max)) await file.readAsBytes()];
+  } catch (_) {
+    showMessage(tr('The photo could not be added.'));
+    return [];
+  }
+}
 
 class Avatar extends StatelessWidget {
   final String name;
+  final String? fileId;
   final double radius;
-  const Avatar(this.name, {super.key, this.radius = 22});
+  const Avatar(this.name, {super.key, this.radius = 22, this.fileId});
 
   @override
-  Widget build(BuildContext context) => CircleAvatar(
-        radius: radius,
-        backgroundColor: AppColors.secondary,
-        child: Text(
-          name.isEmpty ? '?' : name[0].toUpperCase(),
-          style: TextStyle(color: const Color(0xFF34D399), fontWeight: FontWeight.w800, fontSize: radius * 0.8),
-        ),
-      );
+  Widget build(BuildContext context) {
+    if (fileId != null) return PrivateImage(fileId!, size: radius * 2, circle: true);
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: AppColors.secondary,
+      child: Text(
+        name.isEmpty ? '?' : name[0].toUpperCase(),
+        style: TextStyle(color: const Color(0xFF34D399), fontWeight: FontWeight.w800, fontSize: radius * 0.8),
+      ),
+    );
+  }
 }
 
 class RatingText extends StatelessWidget {
@@ -202,9 +379,25 @@ class RatingText extends StatelessWidget {
         const Icon(Icons.star_rounded, size: 18, color: AppColors.star),
         const SizedBox(width: 2),
         Text(
-          mechanic.reviewCount > 0 ? '${mechanic.rating.toStringAsFixed(1)} (${mechanic.reviewCount})' : 'New',
+          mechanic.reviewCount > 0 ? '${mechanic.rating.toStringAsFixed(1)} (${mechanic.reviewCount})' : tr('New'),
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
         ),
+      ]);
+}
+
+class StarPicker extends StatelessWidget {
+  final int value;
+  final ValueChanged<int> onChanged;
+  const StarPicker({super.key, required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        for (var star = 1; star <= 5; star++)
+          IconButton(
+            tooltip: tr('{n} stars', {'n': star}),
+            onPressed: () => onChanged(star),
+            icon: Icon(star <= value ? Icons.star_rounded : Icons.star_outline_rounded, color: AppColors.star, size: 34),
+          ),
       ]);
 }
 
@@ -218,10 +411,61 @@ class IconText extends StatelessWidget {
         Icon(icon, size: 16, color: AppColors.textSecondary),
         const SizedBox(width: 4),
         Flexible(
-          child: Text(text,
-              overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+          child: Text(text, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
         ),
       ]);
+}
+
+/// A map with OpenStreetMap tiles. Tap it to choose a place when [onTap] is given.
+class AppMap extends StatelessWidget {
+  final LatLng center;
+  final double zoom;
+  final List<({LatLng point, Color color, IconData icon, String label})> pins;
+  final ValueChanged<LatLng>? onTap;
+  final double height;
+
+  const AppMap({super.key, required this.center, this.zoom = 14, this.pins = const [], this.onTap, this.height = 220});
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: SizedBox(
+          height: height,
+          child: Stack(children: [
+            FlutterMap(
+            key: ValueKey('${center.latitude},${center.longitude},${pins.length}'),
+            options: MapOptions(
+              initialCenter: center,
+              initialZoom: zoom,
+              onTap: onTap == null ? null : (_, point) => onTap!(point),
+            ),
+            children: [
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'pk.autoassist.app',
+              ),
+              MarkerLayer(markers: [
+                for (final pin in pins)
+                  Marker(
+                    point: pin.point,
+                    width: 44,
+                    height: 44,
+                    child: Tooltip(message: pin.label, child: Icon(pin.icon, color: pin.color, size: 40)),
+                  ),
+              ]),
+            ],
+          ),
+            const PositionedDirectional(
+              bottom: 0,
+              end: 0,
+              child: ColoredBox(
+                color: Color(0xCCFFFFFF),
+                child: Padding(padding: EdgeInsets.symmetric(horizontal: 4, vertical: 1), child: Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 10))),
+              ),
+            ),
+          ]),
+        ),
+      );
 }
 
 /// A repair request in a list, for both customers and mechanics.
@@ -233,11 +477,11 @@ class RequestCard extends StatelessWidget {
   final List<Widget> badges;
   final bool showCustomer;
 
-  const RequestCard(
-      {super.key, required this.request, required this.onTap, this.badges = const [], this.showCustomer = false});
+  const RequestCard({super.key, required this.request, required this.onTap, this.badges = const [], this.showCustomer = false});
 
   @override
   Widget build(BuildContext context) {
+    final price = request.agreedPrice ?? request.price;
     return AppCard(
       onTap: onTap,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -251,24 +495,17 @@ class RequestCard extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(request.carName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
               Text(
-                '${request.isEmergency ? 'Emergency · ' : ''}${categoryLabel(request.category)}',
+                '${request.isEmergency ? '${tr('Emergency')} · ' : ''}${categoryName(request.category)}',
                 style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
               ),
             ]),
           ),
           const SizedBox(width: 8),
-          if ((request.agreedPrice ?? request.price) != null)
+          if (price != null)
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(rupees(price), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.primary)),
               Text(
-                rupees(request.agreedPrice ?? request.price),
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.primary),
-              ),
-              Text(
-                request.agreedPrice != null
-                    ? 'Agreed price'
-                    : showCustomer
-                        ? 'Customer offers'
-                        : 'Your price',
+                request.agreedPrice != null ? tr('Agreed price') : showCustomer ? tr('Customer offers') : tr('Your price'),
                 style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
             ]),
@@ -280,12 +517,48 @@ class RequestCard extends StatelessWidget {
         if (showCustomer) ...[
           const SizedBox(height: 10),
           Wrap(spacing: 12, runSpacing: 4, children: [
-            IconText(Icons.person_outline_rounded, request.customer?.name ?? 'Customer'),
+            IconText(Icons.person_outline_rounded, request.customer?.name ?? tr('Customer')),
             if (request.address.isNotEmpty) IconText(Icons.place_outlined, request.address),
-            if (request.createdAt != null) IconText(Icons.schedule_rounded, 'Sent ${timeAgo(request.createdAt!)}'),
+            if (request.distanceKm != null) IconText(Icons.near_me_outlined, '${request.distanceKm} km'),
+            if (request.createdAt != null) IconText(Icons.schedule_rounded, timeAgo(request.createdAt!)),
           ]),
         ],
       ]),
     );
   }
 }
+
+/// A text field with the app's spacing.
+Widget field(
+  TextEditingController controller,
+  String label, {
+  TextInputType? type,
+  bool obscure = false,
+  int maxLines = 1,
+  int? maxLength,
+  String? hint,
+  String? Function(String?)? validator,
+  Widget? suffix,
+  Iterable<String>? autofill,
+  TextInputAction? action,
+  ValueChanged<String>? onChanged,
+}) =>
+    Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: TextFormField(
+        controller: controller,
+        keyboardType: type,
+        obscureText: obscure,
+        maxLines: obscure ? 1 : maxLines,
+        maxLength: maxLength,
+        autofillHints: autofill,
+        textInputAction: action,
+        onChanged: onChanged,
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+        decoration: InputDecoration(labelText: label, hintText: hint, suffixIcon: suffix, counterText: ''),
+        validator: validator,
+      ),
+    );
+
+String? needed(String? value, [String? message]) =>
+    value == null || value.trim().isEmpty ? (message ?? tr('This is required.')) : null;
