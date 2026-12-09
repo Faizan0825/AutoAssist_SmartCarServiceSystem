@@ -14,21 +14,21 @@ import {
   Settings,
   LogOut,
   ChevronRight,
-  ShieldCheck,
+  Siren,
   MessageSquare,
   HelpCircle,
-  CalendarPlus,
   X,
   Users,
 } from 'lucide-react';
+import { signOut } from '@/lib/session';
 
 const customerNav = [
   { label: 'Find a Mechanic', href: '/dashboard/user', icon: Users },
   { label: 'Overview', href: '/dashboard/overview', icon: LayoutDashboard },
-  { label: 'Book a Service', href: '/services#booking', icon: CalendarPlus },
+  { label: 'Roadside Emergency', href: '/dashboard/emergency', icon: Siren },
   { label: 'My Garage', href: '/dashboard/vehicles', icon: Car },
   { label: 'Smart Diagnosis', href: '/dashboard/diagnosis', icon: Stethoscope },
-  { label: 'My Appointments', href: '/dashboard/requests', icon: ClipboardList },
+  { label: 'My Requests', href: '/dashboard/requests', icon: ClipboardList },
   { label: 'Spare Parts Bazaar', href: '/marketplace', icon: ShoppingBag },
   { label: 'Service History', href: '/dashboard/history', icon: History },
   { label: 'Messages', href: '/dashboard/chat', icon: MessageSquare },
@@ -38,18 +38,12 @@ const customerNav = [
 
 const mechanicNav = [
   { label: 'Find Jobs', href: '/dashboard/mechanic', icon: Wrench },
-  { label: 'Overview', href: '/dashboard/mechanic/overview', icon: LayoutDashboard },
-  { label: 'Jobs & Requests', href: '/dashboard/requests', icon: ClipboardList },
+  { label: 'Earnings', href: '/dashboard/mechanic/overview', icon: LayoutDashboard },
+  { label: 'My Jobs', href: '/dashboard/requests', icon: ClipboardList },
   { label: 'Service History', href: '/dashboard/history', icon: History },
   { label: 'Messages', href: '/dashboard/chat', icon: MessageSquare },
+  { label: 'Help & Support', href: '/dashboard/support', icon: HelpCircle },
   { label: 'Profile & Settings', href: '/dashboard/settings', icon: Settings },
-];
-
-const adminNav = [
-  { label: 'Admin Overview', href: '/dashboard/admin', icon: ShieldCheck },
-  { label: 'All Service Requests', href: '/dashboard/requests', icon: ClipboardList },
-  { label: 'Spare Parts Market', href: '/marketplace', icon: ShoppingBag },
-  { label: 'System Settings', href: '/dashboard/settings', icon: Settings },
 ];
 
 interface SidebarProps {
@@ -68,26 +62,11 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
     } catch {}
   }, []);
 
-  async function handleLogout() {
-    localStorage.removeItem('autoassist_token');
-    localStorage.removeItem('autoassist_refresh');
-    localStorage.removeItem('autoassist_user');
-    try {
-      await fetch('/api/auth/session', { method: 'DELETE' });
-    } catch {}
-    window.location.href = '/signin';
-  }
-
-  const navItems =
-    user?.role === 'ADMIN'
-      ? adminNav
-      : user?.role === 'MECHANIC'
-      ? mechanicNav
-      : customerNav;
+  const navItems = user?.role === 'MECHANIC' ? mechanicNav : customerNav;
 
   const isActive = (href: string) => {
     if (href.includes('#')) return false;
-    if (href === '/dashboard/user' || href === '/dashboard/mechanic' || href === '/dashboard/admin') {
+    if (href === '/dashboard/user' || href === '/dashboard/mechanic') {
       return pathname === href;
     }
     return pathname.startsWith(href);
@@ -128,11 +107,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
         {/* Role Label */}
         <div className="px-5 pt-4 pb-1">
           <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
-            {user?.role === 'ADMIN'
-              ? 'Admin Portal'
-              : user?.role === 'MECHANIC'
-              ? 'Mechanic Portal'
-              : 'User Portal'}
+            {user?.role === 'MECHANIC' ? 'Mechanic' : 'Customer'}
           </span>
         </div>
 
@@ -169,7 +144,6 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
                   <p className="text-sm font-semibold text-white truncate">{user.name}</p>
                   <p className="text-xs text-slate-400 truncate">{user.email}</p>
                   <span className={`inline-block mt-1 text-xs px-1.5 py-0.5 rounded font-medium ${
-                    user.role === 'ADMIN' ? 'bg-purple-500/20 text-purple-300' :
                     user.role === 'MECHANIC' ? 'bg-amber-500/20 text-amber-300' :
                     'bg-emerald-500/20 text-emerald-300'
                   }`}>
@@ -177,8 +151,9 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
                   </span>
                 </div>
                 <button
-                  onClick={handleLogout}
+                  onClick={() => signOut()}
                   className="p-1.5 rounded hover:bg-slate-700 text-slate-400 hover:text-red-400 transition"
+                  aria-label="Sign out"
                   title="Sign out"
                 >
                   <LogOut className="w-4 h-4" />

@@ -10,22 +10,47 @@ export interface Range {
 }
 const TIMEZONE = 'Asia/Karachi';
 
-/** Counts per day, week or month, depending on how long the period is. */
-function series(model: any, range: Range, dateField: string, match: object, values: Record<string, object>) {
+type Unit = 'day' | 'week' | 'month';
+const FORMATS: Record<Unit, string> = { day: '%Y-%m-%d', week: '%G-W%V', month: '%Y-%m' };
+
+function unitFor(range: Range): Unit {
   const days = (range.to.getTime() - range.from.getTime()) / 86_400_000;
-  const format = days <= 45 ? '%Y-%m-%d' : days <= 200 ? '%G-W%V' : '%Y-%m';
-  return model
-    .aggregate([
-      { $match: { ...match, [dateField]: { $gte: range.from, $lte: range.to } } },
+  return days <= 45 ? 'day' : days <= 200 ? 'week' : 'month';
+}
+
+/** The same names as the database makes: 2026-12-08, 2026-W50 or 2026-12. */
+export function periodName(date: Date, unit: Unit): string {
+  const day = date.toLocaleDateString('en-CA', { timeZone: TIMEZONE });
+  if (unit === 'day') return day;
+  if (unit === 'month') return day.slice(0, 7);
+  const thursday = new Date(`${day}T00:00:00Z`);
+  thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
+  const year = thursday.getUTCFullYear();
+  const week = Math.ceil(((thursday.getTime() - Date.UTC(year, 0, 1)) / 86_400_000 + 1) / 7);
+  return `${year}-W${String(week).padStart(2, '0')}`;
+}
+
+/** Counts per day, week or month, depending on how long the period is. Periods without data count as zero. */
+async function series(model: any, range: Range, dateField: string, match: object, values: Record<string, object>): Promise<any[]> {
+  const unit = unitFor(range);
+  const rows = await model.aggregate([
+    { $match: { ...match, [dateField]: { $gte: range.from, $lte: range.to } } },
       {
         $group: {
-          _id: { $dateToString: { date: `$${dateField}`, format, timezone: TIMEZONE } },
+          _id: { $dateToString: { date: `$${dateField}`, format: FORMATS[unit], timezone: TIMEZONE } },
           ...values,
         },
       },
-      { $sort: { _id: 1 } },
-    ])
-    .then((rows: any[]) => rows.map(({ _id, ...rest }) => ({ period: _id, ...rest })));
+    ]);
+  const found = new Map(rows.map((row: any) => [row._id, row]));
+  const names = new Set<string>();
+  // Ten years of days at most, however the dates were chosen
+  for (let time = range.from.getTime(), i = 0; time <= range.to.getTime() && i < 3660; time += 86_400_000, i++) {
+    names.add(periodName(new Date(time), unit));
+  }
+  names.add(periodName(range.to, unit));
+  const empty = Object.fromEntries(Object.keys(values).map((key) => [key, 0]));
+  return [...names].map((period) => ({ ...empty, ...(found.get(period) as object), _id: undefined, period }));
 }
 
 const count = { $sum: 1 };
@@ -56,12 +81,10 @@ export async function overview(range: Range, withFinance: boolean) {
     ServiceRequestModel.countDocuments({ ...during, status: 'EXPIRED' }),
   ]);
 
-  const [requestTrend, outcomeTrend, growth, categories, areas] = await Promise.all([
+  const [requestTrend, finished, cancelled, growth, categories, areas] = await Promise.all([
     series(ServiceRequestModel, range, 'createdAt', {}, { requests: count }),
-    series(ServiceRequestModel, range, 'updatedAt', { status: { $in: ['COMPLETED', 'CLOSED', 'CANCELLED'] } }, {
-      completed: { $sum: { $cond: [{ $eq: ['$status', 'CANCELLED'] }, 0, 1] } },
-      cancelled: countIf('$status', 'CANCELLED'),
-    }),
+    series(ServiceRequestModel, range, 'completedAt', {}, { completed: count }),
+    series(ServiceRequestModel, range, 'updatedAt', { status: 'CANCELLED' }, { cancelled: count }),
     series(UserModel, range, 'createdAt', { role: { $in: ['CUSTOMER', 'MECHANIC'] } }, {
       customers: countIf('$role', 'CUSTOMER'),
       mechanics: countIf('$role', 'MECHANIC'),
@@ -80,6 +103,7 @@ export async function overview(range: Range, withFinance: boolean) {
     ]),
   ]);
 
+  const outcomeTrend = finished.map((row, i) => ({ ...row, cancelled: cancelled[i].cancelled }));
   return {
     now: {
       customers, mechanics, verifiedMechanics, pendingMechanics, onlineMechanics, openRequests, ongoingJobs,

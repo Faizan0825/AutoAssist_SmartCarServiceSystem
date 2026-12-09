@@ -61,12 +61,40 @@ export async function fetchFromApi<T>(endpoint: string, options: RequestInit = {
     response = await send();
   }
 
-  const json = await response.json();
+  const json = await response.json().catch(() => ({}));
   if (!response.ok) {
+    const wasSignedIn = typeof window !== 'undefined' && !!localStorage.getItem('autoassist_token');
     throw new Error(
-      response.status === 401 ? 'Your session has ended. Please sign in again.' : json.message || 'API request failed'
+      response.status === 401 && wasSignedIn && !endpoint.startsWith('/auth/login')
+        ? 'Your session has ended. Please sign in again.'
+        : json.message || 'Something went wrong. Please try again.'
     );
   }
 
   return json.data;
+}
+
+export const postToApi = <T = any>(endpoint: string, body: unknown = {}, method = 'POST') =>
+  fetchFromApi<T>(endpoint, { method, body: JSON.stringify(body) });
+
+type Purpose = 'AVATAR' | 'CATEGORY' | 'VEHICLE' | 'REQUEST' | 'JOB' | 'CHAT' | 'COMPLAINT' | 'IDENTITY';
+
+/** Stores a file on the server and returns its ID. */
+export async function uploadFile(file: Blob, purpose: Purpose): Promise<string> {
+  const stored = await fetchFromApi<{ id: string }>(`/files?purpose=${purpose}`, {
+    method: 'POST',
+    body: file,
+    headers: { 'Content-Type': 'application/octet-stream' },
+  });
+  return stored.id;
+}
+
+/** Files are private, so they are loaded with the session instead of a plain link. */
+export async function downloadFile(path: string): Promise<Blob> {
+  const send = () =>
+    fetch(`${API_BASE_URL}${path}`, { headers: { Authorization: `Bearer ${localStorage.getItem('autoassist_token')}` } });
+  let response = await send();
+  if (response.status === 401 && (await refreshSession())) response = await send();
+  if (!response.ok) throw new Error('The file could not be loaded');
+  return response.blob();
 }

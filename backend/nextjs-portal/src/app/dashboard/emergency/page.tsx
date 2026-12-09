@@ -4,6 +4,9 @@ import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Truck, MapPin, PhoneCall, CheckCircle2, Navigation, Wrench } from 'lucide-react';
 import { GoogleMapView } from '@/components/GoogleMapView';
+import { StatusBadge } from '@/components/StatusBadge';
+import { ACTIVE_STATUSES } from '@/lib/bidding';
+import { useConfig } from '@/lib/config';
 
 const CITY_COORDS: Record<string, [number, number]> = {
   Lahore: [74.3587, 31.5204],
@@ -25,6 +28,7 @@ const TOW_TYPES = [
 ];
 
 export default function EmergencyTowPage() {
+  const config = useConfig();
   const [user, setUser] = useState<any>(null);
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [emergencyRequests, setEmergencyRequests] = useState<any[]>([]);
@@ -54,7 +58,7 @@ export default function EmergencyTowPage() {
     if (vList.length > 0 && !vehicleId) setVehicleId(vList[0]._id || vList[0].id);
 
     const allReqs = rRes.data?.requests || [];
-    setEmergencyRequests(allReqs.filter((r: any) => r.isEmergency));
+    setEmergencyRequests(allReqs.filter((r: any) => r.isEmergency && ACTIVE_STATUSES.includes(r.status)));
     setNearbyMechanics(nRes.data?.mechanics || []);
   }, [token, vehicleId]);
 
@@ -90,7 +94,7 @@ export default function EmergencyTowPage() {
         body: JSON.stringify({
           vehicleId,
           serviceCategory: 'EMERGENCY_ROADSIDE_ASSISTANCE',
-          description: `[EMERGENCY TOW: ${emergencyType}] ${notes || 'Immediate towing / roadside rescue requested.'}`,
+          description: [emergencyType, notes.trim()].filter(Boolean).join('. '),
           address: `${city}${address ? ` — ${address}` : ''}`,
           coordinates: coords || undefined,
           isEmergency: true,
@@ -98,11 +102,16 @@ export default function EmergencyTowPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message);
-      setCreatedMsg(`Emergency Tow SOS dispatched! ${data.data?.dispatchedMechanicsCount || 0} nearby responder(s) notified.`);
+      const count = data.data?.dispatchedMechanicsCount || 0;
+      setCreatedMsg(
+        count
+          ? `Your request was sent to ${count} mechanic${count === 1 ? '' : 's'}. Open it below to see their offers.`
+          : 'No mechanic is online near you right now. Your request stays open for a while.'
+      );
       setNotes('');
       loadData();
     } catch (err: any) {
-      alert(err.message || 'Failed to dispatch SOS');
+      alert(err.message || 'The request could not be sent');
     } finally {
       setSubmitting(false);
     }
@@ -115,16 +124,18 @@ export default function EmergencyTowPage() {
       <div className="bg-gradient-to-r from-rose-700 to-rose-600 text-white rounded-2xl p-6 shadow-sm flex items-center justify-between flex-wrap gap-4">
         <div>
           <div className="flex items-center gap-2 text-rose-100 text-xs font-bold uppercase tracking-wider">
-            <AlertTriangle className="w-4 h-4" /> 24/7 Emergency Tow &amp; Roadside SOS
+            <AlertTriangle className="w-4 h-4" /> Roadside help
           </div>
-          <h2 className="text-2xl font-extrabold mt-1">Emergency Towing &amp; Breakdown Dispatch</h2>
+          <h2 className="text-2xl font-extrabold mt-1">Breakdown and towing</h2>
           <p className="text-sm text-rose-100 mt-1">
-            If there is any danger to life on Motorway or city roads, immediately call <strong>1122 / 130</strong>.
+            This is not the police or an ambulance. If somebody is in danger, call <a href="tel:1122" className="font-bold underline">1122</a>, police <a href="tel:15" className="font-bold underline">15</a> or the motorway police <a href="tel:130" className="font-bold underline">130</a>.
           </p>
         </div>
-        <a href="tel:+923008459921" className="flex items-center gap-2 px-4 py-2.5 bg-white text-rose-700 rounded-xl font-bold text-sm hover:bg-rose-50 transition">
-          <PhoneCall className="w-4 h-4" /> 0300-8459921
-        </a>
+        {config?.supportPhone && (
+          <a href={`tel:${config.supportPhone}`} className="flex items-center gap-2 px-4 py-2.5 bg-white text-rose-700 rounded-xl font-bold text-sm hover:bg-rose-50 transition">
+            <PhoneCall className="w-4 h-4" /> {config.supportPhone}
+          </a>
+        )}
       </div>
 
       {createdMsg && (
@@ -226,7 +237,7 @@ export default function EmergencyTowPage() {
                 lat: m.location.coordinates[1],
                 lng: m.location.coordinates[0],
                 label: m.name,
-                subtitle: m.address || 'Verified Mechanic',
+                subtitle: 'Verified mechanic',
               }))}
             onSelectLocation={(lat, lng) => setCoords([lng, lat])}
           />
@@ -236,7 +247,7 @@ export default function EmergencyTowPage() {
             disabled={submitting}
             className="w-full py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-sm transition disabled:opacity-60"
           >
-            {submitting ? 'Dispatching Nearest Tow Truck…' : '🚨 Dispatch Emergency Tow Now'}
+            {submitting ? 'Sending…' : 'Ask for help now'}
           </button>
         </form>
       )}
@@ -244,7 +255,7 @@ export default function EmergencyTowPage() {
       {/* Nearby Available Responders */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
         <h3 className="font-semibold text-slate-800 mb-3 flex items-center gap-2">
-          <Wrench className="w-4 h-4 text-emerald-600" /> Approved Tow &amp; Roadside Responders ({nearbyMechanics.length})
+          <Wrench className="w-4 h-4 text-emerald-600" /> Mechanics online ({nearbyMechanics.length})
         </h3>
         {nearbyMechanics.length === 0 ? (
           <p className="text-sm text-slate-400">No mechanics currently listed.</p>
@@ -255,7 +266,7 @@ export default function EmergencyTowPage() {
                 <div>
                   <p className="font-semibold text-sm text-slate-800">{m.name}</p>
                   <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                    <MapPin className="w-3 h-3" /> {m.address || 'Verified Partner Workshop'}
+                    <MapPin className="w-3 h-3" /> {m.workshopName || 'Verified mechanic'}
                   </p>
                 </div>
                 <span className="text-xs px-2 py-1 rounded bg-emerald-50 text-emerald-700 font-semibold">Available</span>
@@ -267,7 +278,7 @@ export default function EmergencyTowPage() {
 
       {/* Active Emergency Tow Requests */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-        <h3 className="font-semibold text-slate-800 mb-3">Active Emergency Tow Requests ({emergencyRequests.length})</h3>
+        <h3 className="font-semibold text-slate-800 mb-3">Your active emergency requests ({emergencyRequests.length})</h3>
         {emergencyRequests.length === 0 ? (
           <p className="text-sm text-slate-400">No active emergency requests.</p>
         ) : (
@@ -275,12 +286,12 @@ export default function EmergencyTowPage() {
             {emergencyRequests.map((r) => (
               <div key={r._id} className="border border-rose-100 bg-rose-50/40 rounded-xl p-4 flex items-center justify-between gap-4">
                 <div>
-                  <span className="text-xs font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700">{r.status}</span>
+                  <StatusBadge status={r.status} />
                   <p className="text-sm font-semibold text-slate-800 mt-1">{r.description}</p>
                   <p className="text-xs text-slate-500 mt-0.5">{r.address}</p>
                 </div>
                 <Link href={`/dashboard/requests/${r._id}`} className="px-3.5 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-rose-600 transition">
-                  Open Dispatch
+                  Open
                 </Link>
               </div>
             ))}

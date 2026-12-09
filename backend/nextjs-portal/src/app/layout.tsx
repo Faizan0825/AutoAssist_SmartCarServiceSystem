@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'AUTO ASSIST SMART CAR SERVICE SYSTEM',
-  description: 'Smart car diagnosis, mechanic bidding, real-time bay tracking, and 24/7 roadside assistance across Pakistan.',
+  title: 'AutoAssist',
+  description: 'Send one request, compare offers from mechanics in Pakistan and choose who repairs your car.',
 };
 
 export default function RootLayout({

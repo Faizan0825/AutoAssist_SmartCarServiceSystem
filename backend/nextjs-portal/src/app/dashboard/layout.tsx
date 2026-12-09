@@ -35,7 +35,7 @@ export default function DashboardLayout({
 
     const homeForRole =
       role === 'ADMIN'
-        ? '/dashboard/admin'
+        ? '/admin'
         : role === 'MECHANIC'
         ? '/dashboard/mechanic'
         : '/dashboard/user';
@@ -62,23 +62,15 @@ export default function DashboardLayout({
         pathname.startsWith('/dashboard/overview') ||
         pathname.startsWith('/dashboard/vehicles') ||
         pathname.startsWith('/dashboard/diagnosis') ||
-        pathname.startsWith('/dashboard/support')
+        pathname.startsWith('/dashboard/emergency')
       ) {
         router.replace('/dashboard/mechanic');
         return;
       }
-    } else if (role === 'ADMIN') {
-      if (
-        pathname.startsWith('/dashboard/user') ||
-        pathname.startsWith('/dashboard/overview') ||
-        inMechanicArea ||
-        pathname.startsWith('/dashboard/vehicles') ||
-        pathname.startsWith('/dashboard/diagnosis') ||
-        pathname.startsWith('/dashboard/support')
-      ) {
-        router.replace('/dashboard/admin');
-        return;
-      }
+    } else {
+      // Staff work in their own portal
+      router.replace('/admin');
+      return;
     }
 
     // Access tokens last 15 minutes: renew before the page loads its data
@@ -99,7 +91,7 @@ export default function DashboardLayout({
   if (!authorized) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-sm text-slate-500 animate-pulse">Verifying workspace access…</div>
+        <div className="text-sm text-slate-500 animate-pulse">Loading…</div>
       </div>
     );
   }

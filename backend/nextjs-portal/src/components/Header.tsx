@@ -1,118 +1,88 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Bell, Menu, UserCircle, CheckCheck } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Bell, CheckCheck, Menu, UserCircle } from 'lucide-react';
+import { fetchFromApi, postToApi } from '@/lib/api';
+import { chatHref, connectSocket } from '@/lib/bidding';
+import { currentUser } from '@/lib/session';
 
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
-
-interface HeaderProps {
-  onMenuClick?: () => void;
+/** Where a notification leads. */
+function target(n: any, role?: string): string {
+  const { requestId, conversationId, ticketId } = n.data || {};
+  if (conversationId) {
+    const [, request, mechanic] = conversationId.split('_');
+    return chatHref(request, mechanic);
+  }
+  if (ticketId) return '/dashboard/support';
+  if (requestId) return role === 'MECHANIC' && ['NEW_REQUEST', 'EMERGENCY_DISPATCH', 'COUNTER_OFFER'].includes(n.type) ? `/dashboard/mechanic?job=${requestId}` : `/dashboard/requests/${requestId}`;
+  return role === 'MECHANIC' ? '/dashboard/mechanic' : '/dashboard/user';
 }
 
-export function Header({ onMenuClick }: HeaderProps) {
-  const [user, setUser] = useState<{ name?: string; role?: string } | null>(null);
+export function Header({ onMenuClick }: { onMenuClick: () => void }) {
+  const router = useRouter();
+  const [user] = useState(currentUser);
   const [notifications, setNotifications] = useState<any[]>([]);
-  const [showNotifs, setShowNotifs] = useState(false);
+  const [open, setOpen] = useState(false);
 
-  useEffect(() => {
-    try {
-      const u = localStorage.getItem('autoassist_user');
-      if (u) setUser(JSON.parse(u));
-    } catch {}
-
-    const token = localStorage.getItem('autoassist_token');
-    if (token) {
-      fetch(`${API}/notifications`, { headers: { Authorization: `Bearer ${token}` } })
-        .then((r) => r.json())
-        .then((d) => setNotifications(d.data || []))
-        .catch(() => {});
-    }
+  const load = useCallback(() => {
+    fetchFromApi<any[]>('/notifications').then(setNotifications).catch(() => {});
   }, []);
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  useEffect(() => {
+    load();
+    const socket = connectSocket();
+    socket.on('notification', load);
+    return () => {
+      socket.disconnect();
+    };
+  }, [load]);
 
-  const markAllRead = async () => {
-    const token = localStorage.getItem('autoassist_token');
-    if (!token) return;
-    await fetch(`${API}/notifications/read-all`, {
-      method: 'PATCH',
-      headers: { Authorization: `Bearer ${token}` },
-    }).catch(() => {});
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+  const unread = notifications.filter((n) => !n.isRead).length;
+  const readAll = () => postToApi('/notifications/read-all', {}, 'PATCH').then(load).catch(() => {});
+  const follow = (n: any) => {
+    setOpen(false);
+    if (!n.isRead) postToApi(`/notifications/${n._id}/read`, {}, 'PATCH').then(load).catch(() => {});
+    router.push(target(n, user?.role));
   };
-
-  const roleLabel =
-    user?.role === 'ADMIN'
-      ? 'System Administrator'
-      : user?.role === 'MECHANIC'
-      ? 'Certified Mechanic'
-      : 'Vehicle Owner';
 
   return (
     <header className="h-16 bg-white border-b border-slate-200 px-4 md:px-8 flex items-center justify-between relative z-30">
-      <div className="flex items-center gap-3">
-        {onMenuClick && (
-          <button
-            onClick={onMenuClick}
-            className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
-            aria-label="Open menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-        )}
-        <div className="hidden sm:block">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-            {user?.role ? `${user.role} Workspace` : 'Workspace'}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-4">
+      <button onClick={onMenuClick} className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100" aria-label="Open menu">
+        <Menu className="w-5 h-5" />
+      </button>
+      <div className="ml-auto flex items-center gap-4">
         <div className="relative">
-          <button
-            onClick={() => setShowNotifs(!showNotifs)}
-            className="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-full relative"
-            aria-label="Notifications"
-          >
+          <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Notifications, ${unread} unread`} className="p-2 text-slate-600 hover:bg-slate-100 rounded-full relative">
             <Bell className="w-5 h-5" />
-            {unreadCount > 0 && (
-              <span className="w-2.5 h-2.5 bg-rose-500 rounded-full absolute top-1.5 right-1.5" />
-            )}
+            {unread > 0 && <span className="absolute -top-0.5 -right-0.5 text-[10px] font-bold bg-rose-600 text-white rounded-full min-w-[18px] h-[18px] flex items-center justify-center">{unread}</span>}
           </button>
-
-          {showNotifs && (
-            <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden z-50">
+          {open && (
+            <div className="absolute right-0 mt-2 w-80 max-w-[90vw] bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800">Notifications ({unreadCount} unread)</span>
-                {unreadCount > 0 && (
-                  <button onClick={markAllRead} className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1 hover:underline">
-                    <CheckCheck className="w-3.5 h-3.5" /> Mark read
+                <span className="text-sm font-bold text-slate-900">Notifications</span>
+                {unread > 0 && (
+                  <button onClick={readAll} className="text-xs text-emerald-700 font-semibold flex items-center gap-1 hover:underline">
+                    <CheckCheck className="w-3.5 h-3.5" /> Mark all read
                   </button>
                 )}
               </div>
-              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
-                {notifications.length === 0 ? (
-                  <p className="p-4 text-xs text-slate-400 text-center">No notifications yet.</p>
-                ) : (
-                  notifications.slice(0, 10).map((n) => (
-                    <div key={n._id || n.id} className={`p-3 text-xs ${n.isRead ? 'bg-white' : 'bg-emerald-50/50'}`}>
-                      <p className="font-semibold text-slate-800">{n.title}</p>
-                      <p className="text-slate-500 mt-0.5">{n.body}</p>
-                    </div>
-                  ))
-                )}
+              <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+                {notifications.length === 0 && <p className="p-4 text-sm text-slate-500 text-center">No notifications yet</p>}
+                {notifications.map((n) => (
+                  <button key={n._id} onClick={() => follow(n)} className={`block w-full text-left p-3 text-sm hover:bg-slate-50 ${n.isRead ? '' : 'bg-emerald-50'}`}>
+                    <span className="block font-semibold text-slate-900">{n.title}</span>
+                    <span className="block text-slate-600">{n.body}</span>
+                    <span className="block text-xs text-slate-500">{new Date(n.createdAt).toLocaleString('en-PK')}</span>
+                  </button>
+                ))}
               </div>
             </div>
           )}
         </div>
-
-        <div className="flex items-center gap-2 pl-4 border-l border-slate-200">
-          <UserCircle className="w-8 h-8 text-slate-400" />
-          <div className="text-left">
-            <p className="text-xs font-semibold text-slate-800">{user?.name || 'AutoAssist User'}</p>
-            <p className="text-[10px] text-slate-500">{roleLabel}</p>
-          </div>
-        </div>
+        <span className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+          <UserCircle className="w-7 h-7 text-slate-400" /> <span className="hidden sm:block">{user?.name}</span>
+        </span>
       </div>
     </header>
   );

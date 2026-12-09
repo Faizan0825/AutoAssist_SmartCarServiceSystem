@@ -7,16 +7,21 @@ import {
   Camera,
   Car,
   CircleDot,
+  Cog,
   Disc3,
   Droplets,
   Navigation,
   Plus,
+  ScanLine,
   Snowflake,
+  Truck,
   Wrench,
   X,
+  Zap,
 } from 'lucide-react';
 import { fetchFromApi } from '@/lib/api';
-import { CAR_STARTS, CATEGORIES, SYMPTOMS, categoryLabel, estimatePrice, rupees } from '@/lib/bidding';
+import { CAR_STARTS, rupees } from '@/lib/bidding';
+import { useConfig } from '@/lib/config';
 
 const CATEGORY_ICONS: Record<string, React.ElementType> = {
   ENGINE_DIAGNOSTIC: Wrench,
@@ -25,6 +30,10 @@ const CATEGORY_ICONS: Record<string, React.ElementType> = {
   AC_SERVICE: Snowflake,
   ROUTINE_MAINTENANCE: Droplets,
   WHEEL_ALIGNMENT: CircleDot,
+  ELECTRICAL: Zap,
+  TRANSMISSION: Cog,
+  DIAGNOSTICS: ScanLine,
+  TOWING: Truck,
 };
 
 const MAKES = ['Toyota', 'Honda', 'Suzuki', 'Kia', 'Hyundai', 'Changan', 'MG', 'Haval', 'Daihatsu', 'Nissan'];
@@ -60,16 +69,23 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const [vehicleId, setVehicleId] = useState<string>(vehicles[0]?._id || NEW_CAR);
+  const config = useConfig();
+  const categories = (config?.categories || []).filter((c) => !c.isEmergency);
+
+  const [vehicleId, setVehicleId] = useState<string>((vehicles.find((v) => v.isDefault) || vehicles[0])?._id || NEW_CAR);
   const [car, setCar] = useState({ make: '', model: '', year: '', licensePlate: '', mileage: '', fuelType: 'PETROL' });
 
   const [category, setCategory] = useState('');
   const [symptoms, setSymptoms] = useState<string[]>([]);
   const [details, setDetails] = useState('');
   const [carStarts, setCarStarts] = useState('');
+  const [canDrive, setCanDrive] = useState('');
+  const [guide, setGuide] = useState<{ low: number; high: number } | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
 
   const [address, setAddress] = useState('');
+  const [landmark, setLandmark] = useState('');
+  const [scheduledDate, setScheduledDate] = useState('');
   const [coords, setCoords] = useState<[number, number] | null>(null);
   const [locating, setLocating] = useState(false);
   const [phone, setPhone] = useState('');
@@ -86,7 +102,7 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
   const carName = savedCar
     ? `${savedCar.year} ${savedCar.make} ${savedCar.model}`
     : `${car.year} ${car.make} ${car.model}`.trim();
-  const price = estimatePrice(carName, category);
+  const chosen = categories.find((c) => c.key === category);
 
   const updateCar = (field: keyof typeof car) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setCar((c) => ({ ...c, [field]: e.target.value }));
@@ -95,7 +111,8 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
     if (value === category) return;
     setCategory(value);
     setSymptoms([]);
-    setOffer('');
+    setGuide(null);
+    fetchFromApi<typeof guide>(`/requests/price-guide?category=${value}`).then(setGuide).catch(() => {});
   };
 
   const toggleSymptom = (symptom: string) =>
@@ -150,9 +167,12 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
           ...(savedCar ? { vehicleId } : { vehicle: { ...car, mileage: car.mileage || 0 } }),
           serviceCategory: category,
           carStarts,
+          canDrive: canDrive ? canDrive === 'YES' : undefined,
           description,
           mediaUrls: photos,
           address: address.trim(),
+          landmark: landmark.trim(),
+          scheduledDate: scheduledDate ? new Date(scheduledDate).toISOString() : undefined,
           coordinates: coords || undefined,
           contactPhone: phone.trim(),
           offeredBudget: Number(offer),
@@ -175,7 +195,7 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
         return setError('Please select a symptom or describe the problem.');
       }
       if (!carStarts) return setError('Please tell us whether the car starts.');
-      if (!offer) setOffer(String(price.suggested));
+      if (!offer && guide) setOffer(String(guide.low));
     }
     if (step < STEPS.length - 1) return setStep(step + 1);
     submit();
@@ -279,6 +299,7 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
                 <span className={labelClass}>Fuel</span>
                 <select value={car.fuelType} onChange={updateCar('fuelType')} className={inputClass}>
                   <option value="PETROL">Petrol</option>
+                  <option value="CNG">CNG</option>
                   <option value="DIESEL">Diesel</option>
                   <option value="HYBRID">Hybrid</option>
                   <option value="ELECTRIC">Electric</option>
@@ -297,31 +318,31 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
       {step === 1 && (
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-2">
-            {CATEGORIES.map((c) => {
-              const Icon = CATEGORY_ICONS[c.value] || Wrench;
+            {categories.map((c) => {
+              const Icon = CATEGORY_ICONS[c.key] || Wrench;
               return (
                 <button
-                  key={c.value}
+                  key={c.key}
                   type="button"
-                  aria-pressed={category === c.value}
-                  onClick={() => selectCategory(c.value)}
+                  aria-pressed={category === c.key}
+                  onClick={() => selectCategory(c.key)}
                   className={`flex flex-col items-center gap-1.5 py-3 px-1 rounded-xl border text-xs font-semibold transition ${
-                    category === c.value
+                    category === c.key
                       ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
                       : 'border-slate-200 text-slate-600 hover:border-slate-300'
                   }`}
                 >
-                  <Icon className="w-5 h-5" /> {c.label}
+                  <Icon className="w-5 h-5" /> {c.name}
                 </button>
               );
             })}
           </div>
 
-          {category && (
+          {chosen && chosen.symptoms.length > 0 && (
             <div>
               <span className={labelClass}>What is happening?</span>
               <div className="flex flex-wrap gap-2">
-                {SYMPTOMS[category].map((s) => (
+                {chosen.symptoms.map(({ en: s }) => (
                   <button
                     key={s}
                     type="button"
@@ -373,6 +394,15 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
             </div>
           </div>
 
+          <label className="block">
+            <span className={labelClass}>Can you drive it to a workshop?</span>
+            <select value={canDrive} onChange={(e) => setCanDrive(e.target.value)} className={inputClass}>
+              <option value="">I am not sure</option>
+              <option value="YES">Yes</option>
+              <option value="NO">No, the mechanic must come to me</option>
+            </select>
+          </label>
+
           <div>
             <span className={labelClass}>Photos (optional, up to {MAX_PHOTOS})</span>
             <div className="flex gap-2">
@@ -404,7 +434,7 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
       {step === 2 && (
         <div className="space-y-4">
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
-            <span className="font-bold text-slate-800">{carName}</span> · {categoryLabel(category)}
+            <span className="font-bold text-slate-800">{carName}</span> · {chosen?.name}
             {symptoms.length > 0 && ` · ${symptoms.join(', ')}`}
             {carStarts && ` · ${CAR_STARTS[carStarts].label}`}
           </div>
@@ -442,15 +472,24 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
           </div>
 
           <label className="block">
-            <span className={labelClass}>Phone number for the mechanic *</span>
-            <input required type="tel" minLength={8} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+92 300 1234567" className={inputClass} />
+            <span className={labelClass}>Landmark (optional)</span>
+            <input maxLength={200} value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Opposite the petrol station" className={inputClass} />
+          </label>
+          <label className="block">
+            <span className={labelClass}>When? Leave empty for as soon as possible</span>
+            <input type="datetime-local" value={scheduledDate} onChange={(e) => setScheduledDate(e.target.value)} className={inputClass} />
+          </label>
+          <label className="block">
+            <span className={labelClass}>Mobile number *</span>
+            <input required type="tel" minLength={10} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0300 1234567" className={inputClass} />
+            <span className="text-xs text-slate-500">Only the mechanic you book can see your number and exact address.</span>
           </label>
 
           <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3">
             <div className="text-center">
               <p className="text-xs font-semibold text-emerald-800">Offer your price</p>
               <p className="text-[11px] text-emerald-700">
-                Estimated range {rupees(price.min)} – {rupees(price.max)}
+                {guide ? `Usual price ${rupees(guide.low)} to ${rupees(guide.high)}` : 'Mechanics can accept your price or suggest their own.'}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -478,7 +517,9 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
               <select value={minutes} onChange={(e) => setMinutes(e.target.value)} className="px-2 py-1.5 rounded-lg border border-emerald-300 bg-white">
                 <option value="15">15 minutes</option>
                 <option value="30">30 minutes</option>
-                <option value="60">60 minutes</option>
+                <option value="60">1 hour</option>
+                {(config?.maxOfferMinutes || 0) >= 360 && <option value="360">6 hours</option>}
+                {(config?.maxOfferMinutes || 0) >= 1440 && <option value="1440">1 day</option>}
               </select>
             </label>
           </div>

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Star, Wrench, MapPin, PhoneCall, Award, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Star, Wrench, Award, CheckCircle2 } from 'lucide-react';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 
@@ -49,18 +49,9 @@ export default function MechanicPublicProfilePage() {
                   </span>
                 )}
               </div>
-              <p className="text-sm font-medium text-slate-600">{mechanic.workshopName || 'Partner Workshop'}</p>
-              <p className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-                <MapPin className="w-3.5 h-3.5" /> {mechanic.address || 'Address not provided'}
-              </p>
+              <p className="text-sm font-medium text-slate-600">{mechanic.workshopName || 'Mobile mechanic'}</p>
             </div>
           </div>
-
-          {mechanic.phone && (
-            <a href={`tel:${mechanic.phone}`} className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700">
-              <PhoneCall className="w-4 h-4" /> Call {mechanic.phone}
-            </a>
-          )}
         </div>
 
         <div className="grid grid-cols-3 gap-4 pt-4 border-t border-slate-100 text-center">

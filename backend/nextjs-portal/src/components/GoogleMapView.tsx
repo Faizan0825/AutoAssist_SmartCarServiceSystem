@@ -85,9 +85,9 @@ export function GoogleMapView({
         map,
         title: m.label,
       });
-      const info = new window.google.maps.InfoWindow({
-        content: `<div style="font-size:12px;"><strong>${m.label}</strong>${m.subtitle ? `<br/>${m.subtitle}` : ''}</div>`,
-      });
+      const content = document.createElement('div');
+      content.textContent = [m.label, m.subtitle].filter(Boolean).join(', ');
+      const info = new window.google.maps.InfoWindow({ content });
       marker.addListener('click', () => info.open(map, marker));
     });
 
@@ -112,7 +112,7 @@ export function GoogleMapView({
       <div className="px-3.5 py-2 bg-white border-b border-slate-200 flex items-center justify-between text-xs">
         <span className="font-semibold text-slate-700 flex items-center gap-1.5">
           <MapPin className="w-3.5 h-3.5 text-rose-600" />
-          Google Maps {apiKey ? '(Interactive JS API)' : '(Embedded View)'}
+          Map
         </span>
         <a
           href={mapsExternalUrl}

@@ -1,18 +1,18 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
-import { CheckCircle2, Clock, MessageSquare, PhoneCall, Plus, Star, Wrench } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { Clock, Plus } from 'lucide-react';
+import { BookingPanel } from '@/components/booking/BookingPanel';
 import { GoogleMapView } from '@/components/GoogleMapView';
 import { CarStartsBadge } from '@/components/bidding/CarStartsBadge';
-import { OfferCard } from '@/components/bidding/OfferCard';
+import { OfferList } from '@/components/bidding/OfferList';
 import { RequestForm } from '@/components/bidding/RequestForm';
 import { fetchFromApi } from '@/lib/api';
 import {
   ACTIVE_STATUSES,
   carLabel,
   categoryLabel,
-  chatHref,
   connectSocket,
   isBiddingOpen,
   rupees,
@@ -20,13 +20,6 @@ import {
 
 const DEFAULT_PLACE = 'Lahore, Pakistan';
 const NEW_REQUEST = 'new';
-
-const OFFER_SORTS: Record<string, { label: string; compare: (a: any, b: any) => number }> = {
-  best: { label: 'Best match', compare: (a, b) => (b.score || 0) - (a.score || 0) },
-  price: { label: 'Lowest price', compare: (a, b) => a.totalCost - b.totalCost },
-  rating: { label: 'Top rated', compare: (a, b) => (b.mechanicId?.avgRating || 0) - (a.mechanicId?.avgRating || 0) },
-  arrival: { label: 'Fastest', compare: (a, b) => a.estimatedArrivalMinutes - b.estimatedArrivalMinutes },
-};
 
 function useSecondsLeft(expiresAt?: string) {
   const [now, setNow] = useState(() => Date.now());
@@ -40,6 +33,7 @@ function useSecondsLeft(expiresAt?: string) {
 }
 
 export default function UserBiddingPage() {
+  const wanted = useSearchParams().get('request');
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -49,14 +43,13 @@ export default function UserBiddingPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [newOffer, setNewOffer] = useState('');
-  const [sortBy, setSortBy] = useState('best');
   const [draftPlace, setDraftPlace] = useState<{ address: string; coords: [number, number] | null }>({
     address: '',
     coords: null,
   });
 
   const loadRequests = useCallback(async () => {
-    const data = await fetchFromApi<{ requests: any[] }>('/requests');
+    const data = await fetchFromApi<{ requests: any[] }>('/requests?limit=50');
     setRequests(data.requests);
     return data.requests;
   }, []);
@@ -69,11 +62,12 @@ export default function UserBiddingPage() {
     Promise.all([fetchFromApi<any[]>('/vehicles'), loadRequests()])
       .then(([cars, list]) => {
         setVehicles(cars);
-        setSelectedId(list.find((r) => ACTIVE_STATUSES.includes(r.status))?._id || NEW_REQUEST);
+        const start = list.find((r) => r._id === wanted) || list.find((r) => ACTIVE_STATUSES.includes(r.status));
+        setSelectedId(wanted === NEW_REQUEST ? NEW_REQUEST : start?._id || NEW_REQUEST);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, [loadRequests]);
+  }, [loadRequests, wanted]);
 
   // Follow the selected request live: new bids, acceptance and repair progress
   useEffect(() => {
@@ -102,9 +96,7 @@ export default function UserBiddingPage() {
 
   const request = requests.find((r) => r._id === selectedId);
   const secondsLeft = useSecondsLeft(isBiddingOpen(request?.status) ? request?.expiresAt : undefined);
-  const expired = secondsLeft === 0;
-  const pendingBids = bids.filter((b) => b.status === 'PENDING').sort(OFFER_SORTS[sortBy].compare);
-  const acceptedBid = bids.find((b) => b.status === 'ACCEPTED');
+  const expired = secondsLeft === 0 || request?.status === 'EXPIRED';
   const tabs = requests.filter((r) => ACTIVE_STATUSES.includes(r.status) || r._id === selectedId);
 
   const run = async (action: () => Promise<unknown>) => {
@@ -133,19 +125,11 @@ export default function UserBiddingPage() {
     fetchFromApi<any[]>('/vehicles').then(setVehicles).catch(() => {});
   };
 
-  const acceptBid = (bid: any) => {
-    if (!confirm(`Accept ${bid.mechanicId?.name || 'this mechanic'} for ${rupees(bid.totalCost)}? Other offers will be closed.`)) return;
-    setNotice('');
-    run(() => fetchFromApi('/bids/accept', { method: 'POST', body: JSON.stringify({ bidId: bid._id }) }));
-  };
-
-  const declineBid = (bid: any) => run(() => fetchFromApi(`/bids/${bid._id}/reject`, { method: 'PATCH' }));
-
   const sendNewOffer = () =>
     run(async () => {
       const updated = await fetchFromApi<any>(`/requests/${request._id}/offer`, {
         method: 'PATCH',
-        body: JSON.stringify({ offeredBudget: Number(newOffer || request.offeredBudget), expiresInMinutes: 15 }),
+        body: JSON.stringify({ offeredBudget: Number(newOffer || request.offeredBudget) || undefined, expiresInMinutes: 30 }),
       });
       setNewOffer('');
       setNotice(reachedMessage(updated.eligibleMechanicsCount));
@@ -154,7 +138,7 @@ export default function UserBiddingPage() {
   const cancelRequest = () => {
     if (!confirm('Cancel this request? All offers will be lost.')) return;
     run(async () => {
-      await fetchFromApi(`/requests/${request._id}/cancel`, { method: 'PATCH' });
+      await fetchFromApi(`/requests/${request._id}/cancel`, { method: 'PATCH', body: '{}' });
       setNotice('');
       setSelectedId(NEW_REQUEST);
     });
@@ -249,7 +233,7 @@ export default function UserBiddingPage() {
                   )}
                 </div>
 
-                {isBiddingOpen(request.status) && (
+                {(isBiddingOpen(request.status) || expired) && (
                   <div className="pt-3 border-t border-slate-100 space-y-3">
                     <div className="flex items-center justify-between text-sm">
                       <span className="font-semibold text-slate-700 flex items-center gap-2">
@@ -280,66 +264,26 @@ export default function UserBiddingPage() {
                       </button>
                       <button
                         type="button"
-                        disabled={busy || (!expired && (!newOffer || Number(newOffer) === request.offeredBudget))}
+                        disabled={busy}
                         onClick={sendNewOffer}
                         className="flex-1 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold disabled:opacity-40"
                       >
-                        {expired ? 'Search again' : 'Update price'}
+                        {expired ? 'Send again' : newOffer && Number(newOffer) !== request.offeredBudget ? 'Send new price' : 'Give 30 more minutes'}
                       </button>
                     </div>
-                    <button type="button" disabled={busy} onClick={cancelRequest} className="text-xs font-semibold text-rose-600 hover:underline">
-                      Cancel request
-                    </button>
+                    {request.status !== 'EXPIRED' && (
+                      <button type="button" disabled={busy} onClick={cancelRequest} className="text-xs font-semibold text-rose-600 hover:underline">
+                        Cancel request
+                      </button>
+                    )}
                   </div>
                 )}
               </section>
 
-              {isBiddingOpen(request.status) ? (
-                <section className="space-y-3" aria-live="polite">
-                  <h3 className="font-bold text-slate-900">
-                    {pendingBids.length === 0
-                      ? 'Waiting for offers…'
-                      : `${pendingBids.length} mechanic${pendingBids.length === 1 ? '' : 's'} sent an offer`}
-                  </h3>
-                  {pendingBids.length > 1 && (
-                    <div className="flex flex-wrap gap-2" role="group" aria-label="Sort offers">
-                      {Object.entries(OFFER_SORTS).map(([key, { label }]) => (
-                        <button
-                          key={key}
-                          type="button"
-                          aria-pressed={sortBy === key}
-                          onClick={() => setSortBy(key)}
-                          className={`px-3 py-1.5 rounded-full border text-xs font-semibold transition ${
-                            sortBy === key
-                              ? 'bg-slate-900 border-slate-900 text-white'
-                              : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {pendingBids.length === 0 && (
-                    <div className="py-10 px-6 text-center text-sm text-slate-500 border border-dashed border-slate-300 rounded-2xl">
-                      Each mechanic can accept your price or send their own. You can raise your price at any time.
-                    </div>
-                  )}
-                  {pendingBids.map((bid) => (
-                    <OfferCard
-                      key={bid._id}
-                      bid={bid}
-                      requestId={request._id}
-                      offeredBudget={request.offeredBudget}
-                      busy={busy}
-                      onAccept={() => acceptBid(bid)}
-                      onDecline={() => declineBid(bid)}
-                    />
-                  ))}
-                </section>
-              ) : (
-                <AssignedMechanic request={request} bid={acceptedBid} />
+              {isBiddingOpen(request.status) && (
+                <OfferList request={request} bids={bids} onChanged={() => Promise.all([loadRequests(), loadBids(request._id)])} />
               )}
+              {request.assignedMechanicId && <BookingPanel requestId={request._id} onChanged={loadRequests} />}
             </>
           )}
         </div>
@@ -354,70 +298,5 @@ export default function UserBiddingPage() {
         </div>
       </div>
     </div>
-  );
-}
-
-function AssignedMechanic({ request, bid }: { request: any; bid?: any }) {
-  const mechanic = request.assignedMechanicId;
-  const steps = ['ASSIGNED', 'IN_PROGRESS', 'COMPLETED'];
-  const labels = ['Mechanic booked', 'Repair started', 'Completed'];
-  const current = steps.indexOf(request.status);
-
-  if (request.status === 'CANCELLED' || !mechanic) {
-    return (
-      <section className="bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-500">
-        This request was cancelled.
-      </section>
-    );
-  }
-
-  return (
-    <section className="bg-white rounded-2xl border-2 border-emerald-500 shadow-sm p-5 space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-full bg-slate-900 text-emerald-400 flex items-center justify-center">
-            <Wrench className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="font-bold text-slate-900">{mechanic.name}</p>
-            {mechanic.workshopName && <p className="text-xs text-slate-500">{mechanic.workshopName}</p>}
-            <p className="text-xs text-slate-600 flex items-center gap-1 mt-0.5">
-              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              {mechanic.avgRating ? mechanic.avgRating.toFixed(1) : 'New'}
-              {bid && request.status === 'ASSIGNED' && ` · arrives in about ${bid.estimatedArrivalMinutes} min`}
-            </p>
-          </div>
-        </div>
-        <p className="text-xl font-extrabold text-emerald-700 shrink-0">
-          {rupees(request.finalCost ?? request.estimatedCost ?? bid?.totalCost)}
-        </p>
-      </div>
-
-      <ol className="grid grid-cols-3 gap-2">
-        {labels.map((label, i) => (
-          <li key={label} className={`text-[11px] font-semibold ${i <= current ? 'text-emerald-700' : 'text-slate-400'}`}>
-            <div className={`h-1.5 rounded-full mb-1 ${i <= current ? 'bg-emerald-500' : 'bg-slate-200'}`} />
-            {label}
-          </li>
-        ))}
-      </ol>
-
-      <div className="flex gap-2">
-        {mechanic.phone && (
-          <a href={`tel:${mechanic.phone}`} className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold flex items-center justify-center gap-1.5">
-            <PhoneCall className="w-4 h-4" /> Call
-          </a>
-        )}
-        <Link href={chatHref(request._id, mechanic._id, mechanic._id)} className="flex-1 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-bold flex items-center justify-center gap-1.5">
-          <MessageSquare className="w-4 h-4" /> Chat
-        </Link>
-      </div>
-
-      {request.status === 'COMPLETED' && (
-        <Link href={`/dashboard/requests/${request._id}`} className="flex items-center justify-center gap-1.5 text-sm font-bold text-emerald-700 hover:underline">
-          <CheckCircle2 className="w-4 h-4" /> Rate this mechanic
-        </Link>
-      )}
-    </section>
   );
 }

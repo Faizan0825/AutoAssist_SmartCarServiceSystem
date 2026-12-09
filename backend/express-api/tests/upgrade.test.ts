@@ -82,3 +82,14 @@ describe('upgrading an older database', () => {
     assert.equal((await guess()).status, 429);
   });
 });
+
+describe('charts', () => {
+  it('names periods like the database and counts empty ones', async () => {
+    const { periodName } = await import('../src/services/overview.service.js');
+    // Late evening in UTC is already the next day in Pakistan
+    assert.equal(periodName(new Date('2026-12-07T20:00:00Z'), 'day'), '2026-12-08');
+    assert.equal(periodName(new Date('2026-12-08T07:00:00Z'), 'week'), '2026-W50');
+    assert.equal(periodName(new Date('2027-01-02T07:00:00Z'), 'week'), '2026-W53');
+    assert.equal(periodName(new Date('2026-12-08T07:00:00Z'), 'month'), '2026-12');
+  });
+});
