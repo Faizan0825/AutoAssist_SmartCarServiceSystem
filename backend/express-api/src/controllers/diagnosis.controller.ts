@@ -1,11 +1,20 @@
 import { Response } from 'express';
 import mongoose from 'mongoose';
+import { z } from 'zod';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { DiagnosisRuleModel } from '../models/diagnosisRule.model.js';
 import { DiagnosisSessionModel } from '../models/diagnosisSession.model.js';
+import { VehicleModel } from '../models/vehicle.model.js';
+import { highestSeverity, matchRules } from '../services/diagnosis.service.js';
+import { objectId } from '../services/profile.service.js';
+import { HttpError } from '../utils/httpError.js';
 
-const SEVERITY_ORDER = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
+export const runDiagnosisSchema = z.object({
+  vehicleId: z.preprocess((value) => value || undefined, objectId.optional()),
+  symptoms: z.array(z.string().trim().max(300)).max(20).default([]),
+  description: z.string().trim().max(2000).optional(),
+});
 
 export class DiagnosisController {
   static async getRules(req: AuthenticatedRequest, res: Response) {
@@ -27,73 +36,42 @@ export class DiagnosisController {
   }
 
   static async runDiagnosis(req: AuthenticatedRequest, res: Response) {
-    try {
-      const { vehicleId, symptoms } = req.body as { vehicleId?: string; symptoms: string[] };
-
-      if (!symptoms || symptoms.length === 0) {
-        return ApiResponse.error(res, 'At least one symptom is required', 400);
-      }
-
-      // Find rules whose symptomTags overlap with reported symptoms (case-insensitive)
-      const lowerSymptoms = symptoms.map((s: string) => s.toLowerCase());
-      const allRules = await DiagnosisRuleModel.find({ isActive: true });
-
-      const scored = allRules
-        .map((rule) => {
-          const matches = rule.symptomTags.filter((tag) =>
-            lowerSymptoms.some((s) => s.includes(tag.toLowerCase()) || tag.toLowerCase().includes(s))
-          ).length;
-          return { rule, matches };
-        })
-        .filter((r) => r.matches > 0)
-        .sort((a, b) => {
-          if (b.matches !== a.matches) return b.matches - a.matches;
-          return (SEVERITY_ORDER[b.rule.severity] || 0) - (SEVERITY_ORDER[a.rule.severity] || 0);
-        })
-        .slice(0, 5);
-
-      if (scored.length === 0) {
-        return ApiResponse.success(res, 'No matching diagnosis rules found', {
-          matched: false,
-          session: null,
-          results: [],
-        });
-      }
-
-      const topRule = scored[0].rule;
-      const allCauses = [...new Set(scored.flatMap((r) => r.rule.possibleCauses))];
-      const topSeverity = scored.reduce(
-        (max, r) =>
-          (SEVERITY_ORDER[r.rule.severity] || 0) > (SEVERITY_ORDER[max] || 0) ? r.rule.severity : max,
-        'LOW' as 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'
-      );
-
-      const session = await DiagnosisSessionModel.create({
-        customerId: new mongoose.Types.ObjectId(req.user!.id),
-        vehicleId: vehicleId ? new mongoose.Types.ObjectId(vehicleId) : undefined,
-        symptoms,
-        matchedRules: scored.map((r) => r.rule._id),
-        possibleCauses: allCauses,
-        severity: topSeverity,
-        recommendedAction: topRule.recommendedAction,
-        serviceCategory: topRule.serviceCategory,
-      });
-
-      return ApiResponse.success(res, 'Diagnosis complete', {
-        matched: true,
-        sessionId: session._id,
-        severity: topSeverity,
-        possibleCauses: allCauses,
-        recommendedAction: topRule.recommendedAction,
-        serviceCategory: topRule.serviceCategory,
-        results: scored.map((r) => ({
-          rule: r.rule,
-          matchCount: r.matches,
-        })),
-      });
-    } catch (error: any) {
-      return ApiResponse.error(res, error.message, 500);
+    const { vehicleId, symptoms, description } = req.body as z.infer<typeof runDiagnosisSchema>;
+    const texts = [...symptoms, description || ''].filter(Boolean);
+    if (!texts.length) throw new HttpError(400, 'Choose a symptom or describe the problem');
+    if (vehicleId && !(await VehicleModel.exists({ _id: vehicleId, userId: req.user!.id }))) {
+      throw new HttpError(400, 'This car is not in your garage');
     }
+
+    const scored = matchRules(await DiagnosisRuleModel.find({ isActive: true }), texts);
+    if (!scored.length) {
+      return ApiResponse.success(res, 'No matching diagnosis rules found', { matched: false, session: null, results: [] });
+    }
+
+    const top = scored[0].rule;
+    const possibleCauses = [...new Set(scored.flatMap((r) => r.rule.possibleCauses))];
+    const severity = highestSeverity(scored.map((r) => r.rule.severity));
+    const session = await DiagnosisSessionModel.create({
+      customerId: req.user!.id,
+      vehicleId,
+      symptoms: texts,
+      matchedRules: scored.map((r) => r.rule._id),
+      possibleCauses,
+      severity,
+      recommendedAction: top.recommendedAction,
+      serviceCategory: top.serviceCategory,
+    });
+
+    return ApiResponse.success(res, 'Diagnosis complete', {
+      matched: true,
+      sessionId: session._id,
+      severity,
+      urgent: severity === 'CRITICAL' || severity === 'HIGH',
+      possibleCauses,
+      recommendedAction: top.recommendedAction,
+      serviceCategory: top.serviceCategory,
+      results: scored.map((r) => ({ rule: r.rule, matchCount: r.matches })),
+    });
   }
 
   static async getDiagnosisHistory(req: AuthenticatedRequest, res: Response) {

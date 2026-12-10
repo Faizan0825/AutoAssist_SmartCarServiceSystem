@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { DIAGNOSIS_RULES } from '../src/config/diagnosisRules.js';
+import { highestSeverity, matchRules, words } from '../src/services/diagnosis.service.js';
+import { PriorityQueue } from '../src/utils/priorityQueue.js';
+
+const rules = DIAGNOSIS_RULES as any[];
+const categoryOf = (text: string) => matchRules(rules, [text])[0]?.rule.serviceCategory;
+
+describe('rule-based diagnosis', () => {
+  it('understands misspelled complaints', () => {
+    for (const text of ['Brake Falure', 'brake faliure', 'brakes are not working']) assert.equal(categoryOf(text), 'BRAKE_SERVICE', text);
+    for (const text of ['Engin Knok', 'Enjin Knockin', 'engine knoking']) assert.equal(categoryOf(text), 'ENGINE_DIAGNOSTIC', text);
+    for (const text of ['Suspensn Noise', 'Suspenshun Noise', 'suspension noiz']) assert.equal(categoryOf(text), 'WHEEL_ALIGNMENT', text);
+    for (const text of ['Oill Change', 'oilchng', 'Oil chang']) assert.equal(categoryOf(text), 'ROUTINE_MAINTENANCE', text);
+  });
+
+  it('ranks by complaints explained, then by danger, and ignores unrelated text', () => {
+    const found = matchRules(rules, ['AC not cooling. The brakes are squeaking and I hear brake noise']);
+    assert.deepEqual(found.map((r) => r.rule.serviceCategory), ['BRAKE_SERVICE', 'AC_SERVICE']);
+    assert.equal(highestSeverity(found.map((r) => r.rule.severity)), 'HIGH');
+    assert.equal(matchRules(rules, ['I want to repaint my car']).length, 0);
+    // Words of two different complaints are not put together
+    assert.equal(matchRules(rules, ['brake light', 'failure of the radio']).length, 0);
+    assert.deepEqual(words("Engine won't start"), words('engine will not start'));
+  });
+
+  it('serves the priority queue in order', () => {
+    assert.deepEqual(PriorityQueue.take([5, 1, 4, 1, 3, 2], (a, b) => a - b), [1, 1, 2, 3, 4, 5]);
+    assert.deepEqual(PriorityQueue.take([5, 1, 4], (a, b) => b - a, 2), [5, 4]);
+  });
+});

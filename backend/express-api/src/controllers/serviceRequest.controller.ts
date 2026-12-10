@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { z } from 'zod';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 import { BidModel } from '../models/bid.model.js';
+import { DiagnosisSessionModel } from '../models/diagnosisSession.model.js';
 import { nextNumber } from '../models/counter.model.js';
 import { PaymentModel } from '../models/payment.model.js';
 import { getSettings } from '../models/platformSettings.model.js';
@@ -20,6 +21,7 @@ import { ApiResponse } from '../utils/apiResponse.js';
 import { haversineDistanceKm } from '../utils/distance.js';
 import { HttpError } from '../utils/httpError.js';
 import { phoneSchema } from '../utils/phone.js';
+import { PriorityQueue } from '../utils/priorityQueue.js';
 import { vehicleSchema } from '../routes/vehicle.routes.js';
 
 const MAX_OPEN_REQUESTS = 5;
@@ -140,6 +142,9 @@ export class ServiceRequestController {
       throw new HttpError(409, `You already have ${MAX_OPEN_REQUESTS} open requests`);
     }
     await assertOwnFiles(input.attachmentIds, userId, 'REQUEST');
+    if (input.diagnosisId && !(await DiagnosisSessionModel.exists({ _id: input.diagnosisId, customerId: userId }))) {
+      throw new HttpError(400, 'This car check was not found');
+    }
     const mediaUrls = checkInlinePhotos(input.mediaUrls);
     const car = await resolveVehicle(userId, input.vehicleId, input.vehicle);
 
@@ -302,10 +307,23 @@ export class ServiceRequestController {
         blockedUserIds: user.id,
       }).distinct('_id');
       const blocked = new Set(blockers.map(String));
+      // Emergencies first, then urgent repairs, then the nearest, then who has waited longest
+      const position = mechanic.location?.coordinates;
+      const away = (request: (typeof open)[number]) =>
+        position?.length === 2 && request.location?.coordinates?.length === 2
+          ? haversineDistanceKm(position, request.location.coordinates)
+          : Number.MAX_SAFE_INTEGER;
+      const queued = PriorityQueue.take(
+        open.filter((request) => !blocked.has(idOf(request.customerId)) && suits(mechanic as unknown as IUser, request)),
+        (a, b) =>
+          Number(b.isEmergency) - Number(a.isEmergency) ||
+          Number(b.urgency === 'URGENT') - Number(a.urgency === 'URGENT') ||
+          away(a) - away(b) ||
+          +a.createdAt - +b.createdAt,
+        limit
+      );
       const requests = [
-        ...open
-          .filter((request) => !blocked.has(idOf(request.customerId)) && suits(mechanic as unknown as IUser, request))
-          .slice(0, limit),
+        ...queued,
         ...mine,
       ].map((request) => presentRequest(request, user, { mechanicPosition: mechanic.location?.coordinates }));
       return ApiResponse.success(res, 'Jobs', { requests, total: requests.length });

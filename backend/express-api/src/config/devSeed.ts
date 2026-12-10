@@ -1,7 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { BidModel } from '../models/bid.model.js';
 import { nextNumber } from '../models/counter.model.js';
-import { DiagnosisRuleModel } from '../models/diagnosisRule.model.js';
 import { PaymentModel } from '../models/payment.model.js';
 import { RepairHistoryModel } from '../models/repairHistory.model.js';
 import { ReviewModel } from '../models/review.model.js';
@@ -9,7 +8,6 @@ import { ServiceRequestModel } from '../models/serviceRequest.model.js';
 import { UserModel } from '../models/user.model.js';
 import { VehicleModel } from '../models/vehicle.model.js';
 import { logger } from '../utils/logger.js';
-import { DIAGNOSIS_RULES } from './diagnosisRules.js';
 import { ENV } from './environment.js';
 
 const DAY = 86_400_000;
@@ -129,9 +127,6 @@ export async function seedDemoData(): Promise<boolean> {
     );
   }
 
-  await DiagnosisRuleModel.insertMany(
-    DIAGNOSIS_RULES.map((rule) => ({ ...rule, createdBy: admin._id }))
-  );
   logger.info('[Demo data] Customers: customer@autoassist.com / customer123, customer2@autoassist.com / customer456');
   logger.info('[Demo data] Mechanics: mechanic@… / mechanic123, mechanic2@… / mechanic456, mechanic3@… / mechanic789');
   logger.info('[Demo data] Admin: admin@autoassist.com / admin123');

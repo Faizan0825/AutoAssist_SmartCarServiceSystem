@@ -1,6 +1,8 @@
 import { Router } from 'express';
-import { DiagnosisController } from '../controllers/diagnosis.controller.js';
+import { DiagnosisController, runDiagnosisSchema } from '../controllers/diagnosis.controller.js';
 import { authenticate, requirePermission } from '../middlewares/auth.middleware.js';
+import { validate } from '../middlewares/validate.middleware.js';
+import { route } from '../utils/httpError.js';
 
 const router = Router();
 
@@ -10,7 +12,7 @@ router.use(authenticate);
 router.get('/', DiagnosisController.getRules);
 
 // POST run diagnosis with symptoms
-router.post('/run', DiagnosisController.runDiagnosis);
+router.post('/run', validate(runDiagnosisSchema), route(DiagnosisController.runDiagnosis));
 
 // GET diagnosis history for logged-in user
 router.get('/history', DiagnosisController.getDiagnosisHistory);

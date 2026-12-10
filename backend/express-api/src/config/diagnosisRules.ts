@@ -1,4 +1,4 @@
-/** Rules for the car check on the website. */
+/** Starting rules of the car check. Staff can change and add rules; a mechanic should review them. */
 export const DIAGNOSIS_RULES = [
   {
     symptomTags: ["engine won't start", "no crank", "won't turn over", "car won't start"],
@@ -144,6 +144,71 @@ export const DIAGNOSIS_RULES = [
     severity: "MEDIUM",
     recommendedAction: "Have wheels balanced and tires inspected first. High-speed vibration affects vehicle control and can be a safety hazard. If vibration is severe, reduce speed and schedule inspection immediately.",
     serviceCategory: "WHEEL_ALIGNMENT",
+    isActive: true,
+  },
+  {
+    symptomTags: ["brake failure", "brakes not working", "brakes fail", "soft brake pedal", "soft pedal", "no brakes"],
+    question: "Does the brake pedal feel soft, sink to the floor or fail to stop the car?",
+    possibleCauses: [
+      "Brake fluid leak or very low brake fluid",
+      "Air in the brake lines",
+      "Failing brake master cylinder",
+      "Severely worn brake pads or shoes"
+    ],
+    severity: "CRITICAL",
+    recommendedAction: "Do not drive the car. Ask for a mechanic to come to you or have the car towed.",
+    serviceCategory: "BRAKE_SERVICE",
+    isActive: true,
+  },
+  {
+    symptomTags: ["engine knock", "knocking noise", "knocking sound", "engine pinging", "engine ticking"],
+    question: "Do you hear knocking or pinging from the engine, especially when accelerating?",
+    possibleCauses: [
+      "Low or old engine oil",
+      "Fuel with a lower octane rating than the engine needs",
+      "Wrong or worn spark plugs",
+      "Worn rod or main bearings (severe)"
+    ],
+    severity: "HIGH",
+    recommendedAction: "Check the engine oil level, avoid hard acceleration and have the engine inspected soon.",
+    serviceCategory: "ENGINE_DIAGNOSTIC",
+    isActive: true,
+  },
+  {
+    symptomTags: ["smoke from engine", "engine smoke", "smoke from exhaust", "white smoke", "black smoke", "blue smoke", "smoke"],
+    question: "Is smoke coming from the engine bay or the exhaust, and what colour is it?",
+    possibleCauses: [
+      "Oil or fluid leaking onto hot engine parts",
+      "Coolant burning in the engine, for example a head gasket failure",
+      "Engine burning oil because of worn seals or piston rings",
+      "Too much fuel in the mixture"
+    ],
+    severity: "CRITICAL",
+    recommendedAction: "Stop in a safe place and switch the engine off. If there are flames or a burning smell, move away and call Rescue 1122.",
+    serviceCategory: "ENGINE_DIAGNOSTIC",
+    isActive: true,
+  },
+  {
+    symptomTags: ["suspension noise", "clunking noise", "noise over bumps", "bouncy ride", "rattling suspension"],
+    question: "Do you hear clunks or rattles from the wheels when driving over bumps?",
+    possibleCauses: [
+      "Worn shock absorbers or struts",
+      "Worn suspension bushes or ball joints",
+      "Loose or broken stabiliser links",
+      "Broken or sagging spring"
+    ],
+    severity: "MEDIUM",
+    recommendedAction: "Drive slowly over rough roads and have the suspension inspected.",
+    serviceCategory: "WHEEL_ALIGNMENT",
+    isActive: true,
+  },
+  {
+    symptomTags: ["oil change", "engine oil old", "service due"],
+    question: "Is an oil change or routine service due?",
+    possibleCauses: ["Engine oil and filter have reached their service interval"],
+    severity: "LOW",
+    recommendedAction: "Book an oil and filter change at the interval in your owner's manual.",
+    serviceCategory: "ROUTINE_MAINTENANCE",
     isActive: true,
   },
 ];

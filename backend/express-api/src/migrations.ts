@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import './models/index.js';
+import { DIAGNOSIS_RULES } from './config/diagnosisRules.js';
+import { DiagnosisRuleModel } from './models/diagnosisRule.model.js';
 import { BidModel } from './models/bid.model.js';
 import { nextNumber } from './models/counter.model.js';
 import { ReviewModel } from './models/review.model.js';
@@ -86,6 +88,13 @@ const MIGRATIONS: Record<string, () => Promise<void>> = {
       if (await VehicleModel.exists({ userId, isDefault: true })) continue;
       const newest = await VehicleModel.findOne({ userId, isDeleted: { $ne: true } }).sort({ createdAt: -1 });
       if (newest) await VehicleModel.updateOne({ _id: newest._id }, { isDefault: true });
+    }
+  },
+
+  // The car check needs its rules in every database; rules that staff changed are left alone
+  async '002-diagnosis-rules'() {
+    for (const rule of DIAGNOSIS_RULES) {
+      await DiagnosisRuleModel.updateOne({ question: rule.question }, { $setOnInsert: rule }, { upsert: true });
     }
   },
 };
