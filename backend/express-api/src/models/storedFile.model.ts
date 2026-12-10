@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
-export const FILE_PURPOSES = ['AVATAR', 'CATEGORY', 'VEHICLE', 'REQUEST', 'JOB', 'CHAT', 'COMPLAINT', 'IDENTITY'] as const;
+export const FILE_PURPOSES = ['AVATAR', 'CATEGORY', 'VEHICLE', 'REQUEST', 'JOB', 'CHAT', 'COMPLAINT', 'IDENTITY', 'PART'] as const;
 export type FilePurpose = (typeof FILE_PURPOSES)[number];
 
 export interface IStoredFile extends Document {

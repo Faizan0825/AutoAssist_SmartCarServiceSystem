@@ -2,6 +2,8 @@ import { BidModel } from '../models/bid.model.js';
 import { ChatMessageModel } from '../models/chatMessage.model.js';
 import { NotificationModel } from '../models/notification.model.js';
 import { OtpModel } from '../models/otp.model.js';
+import { PartOrderModel } from '../models/partOrder.model.js';
+import { SparePartModel } from '../models/sparePart.model.js';
 import { ServiceRequestModel } from '../models/serviceRequest.model.js';
 import { StoredFileModel } from '../models/storedFile.model.js';
 import { UserModel } from '../models/user.model.js';
@@ -28,6 +30,8 @@ export async function deleteAccount(userId: string): Promise<void> {
     StoredFileModel.deleteMany({ ownerId: userId }),
     NotificationModel.deleteMany({ userId }),
     OtpModel.deleteMany({ userId }),
+    SparePartModel.updateMany({ sellerId: userId }, { isAvailable: false }),
+    PartOrderModel.updateMany({ $or: [{ buyerId: userId }, { sellerId: userId }], status: 'REQUESTED' }, { status: 'CANCELLED' }),
     ChatMessageModel.updateMany({ senderId: userId }, { text: '[deleted]', $unset: { fileId: 1, coordinates: 1 } }),
     BidModel.updateMany({ mechanicId: userId }, { $unset: { note: 1 } }),
     VehicleModel.updateMany({ userId }, { licensePlate: 'DELETED', isDeleted: true, $unset: { vin: 1, photoId: 1 } }),

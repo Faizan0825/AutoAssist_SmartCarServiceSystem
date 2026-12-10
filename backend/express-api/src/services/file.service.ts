@@ -72,7 +72,8 @@ export async function assertOwnFiles(ids: string[] | undefined, ownerId: string,
 }
 
 async function mayOpen(file: IStoredFile, user: AuthenticatedUser): Promise<boolean> {
-  if (file.purpose === 'AVATAR' || file.purpose === 'CATEGORY') return true;
+  // Photos of parts for sale are meant to be seen
+  if (file.purpose === 'AVATAR' || file.purpose === 'CATEGORY' || file.purpose === 'PART') return true;
   if (file.purpose === 'IDENTITY') return file.ownerId.toString() === user.id || can(user, 'mechanics.verify');
   if (file.ownerId.toString() === user.id) return true;
 

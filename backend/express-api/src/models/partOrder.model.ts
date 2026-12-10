@@ -2,6 +2,11 @@ import mongoose, { Schema, Document, Model } from 'mongoose';
 
 export type PaymentMethod = 'CASH_ON_DELIVERY' | 'JAZZCASH' | 'EASYPAISA' | 'CARD';
 
+/** REQUESTED until the seller accepts (CONFIRMED) or declines. */
+export const ORDER_STATUSES = ['REQUESTED', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'DECLINED'] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+export const OPEN_ORDER_STATUSES: OrderStatus[] = ['REQUESTED', 'CONFIRMED', 'SHIPPED'];
+
 export interface IPartOrder extends Document {
   partId: mongoose.Types.ObjectId;
   buyerId: mongoose.Types.ObjectId;
@@ -10,7 +15,7 @@ export interface IPartOrder extends Document {
   deliveryAddress: string;
   buyerPhone: string;
   paymentMethod: PaymentMethod;
-  status: 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+  status: OrderStatus;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -30,8 +35,8 @@ const PartOrderSchema = new Schema<IPartOrder>(
     },
     status: {
       type: String,
-      enum: ['CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED'],
-      default: 'CONFIRMED',
+      enum: ORDER_STATUSES,
+      default: 'REQUESTED',
     },
   },
   {
@@ -46,6 +51,9 @@ const PartOrderSchema = new Schema<IPartOrder>(
     },
   }
 );
+
+// One waiting request per buyer and part
+PartOrderSchema.index({ partId: 1, buyerId: 1 }, { unique: true, partialFilterExpression: { status: 'REQUESTED' } });
 
 export const PartOrderModel: Model<IPartOrder> =
   mongoose.models.PartOrder || mongoose.model<IPartOrder>('PartOrder', PartOrderSchema);
