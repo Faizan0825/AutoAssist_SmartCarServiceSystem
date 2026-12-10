@@ -8,6 +8,7 @@ import '../../core/network/api_client.dart';
 import '../../core/session.dart';
 import '../../core/widgets/common.dart';
 import '../auth/auth_screens.dart';
+import '../parts/parts_screen.dart';
 import '../shared/booking_panel.dart';
 
 class AccountScreen extends StatefulWidget {
@@ -104,6 +105,7 @@ class _AccountScreenState extends State<AccountScreen> {
             tile(Icons.edit_rounded, 'Profile', () => _open(const ProfileScreen())),
             tile(Icons.verified_user_outlined, 'Confirm your contact details', () => _open(const VerifyContactScreen()),
                 subtitle: '${user.emailVerified ? '✓' : '✗'} ${tr('Email')}   ${user.phoneVerified ? '✓' : '✗'} ${tr('Mobile number')}'),
+            tile(Icons.settings_rounded, 'Spare parts', () => _open(const PartsScreen())),
             if (user.isCustomer) tile(Icons.receipt_long_rounded, 'My invoices', () => _open(const InvoicesScreen())),
             tile(Icons.notifications_active_outlined, 'Notification settings', () => _open(const NotificationSettingsScreen())),
             tile(Icons.support_agent_rounded, 'Help and support', () => _open(const SupportScreen())),

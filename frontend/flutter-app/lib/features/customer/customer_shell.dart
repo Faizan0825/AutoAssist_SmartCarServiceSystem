@@ -13,6 +13,7 @@ import '../../core/widgets/common.dart';
 import '../account/account_screen.dart';
 import '../account/notifications_screen.dart';
 import '../chat/chat_screen.dart';
+import '../parts/parts_screen.dart';
 import 'diagnosis_screen.dart';
 import 'garage_screen.dart';
 import 'new_request_screen.dart';
@@ -226,6 +227,21 @@ class _CustomerHomeState extends State<CustomerHome> with LiveReload {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(tr('Repair history'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                     Text(tr('Past repairs and what they cost'), style: const TextStyle(color: AppColors.textSecondary)),
+                  ]),
+                ),
+                const Icon(Icons.chevron_right_rounded),
+              ]),
+            ),
+            const SizedBox(height: 10),
+            AppCard(
+              onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PartsScreen())),
+              child: Row(children: [
+                const CircleAvatar(backgroundColor: AppColors.primarySoft, child: Icon(Icons.settings_rounded, color: AppColors.primary)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(tr('Spare parts'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    Text(tr('Buy and sell new and used parts'), style: const TextStyle(color: AppColors.textSecondary)),
                   ]),
                 ),
                 const Icon(Icons.chevron_right_rounded),
