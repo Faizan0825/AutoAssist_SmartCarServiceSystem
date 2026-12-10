@@ -190,6 +190,7 @@ class _RequestScreenState extends State<RequestScreen> with LiveReload {
           ]),
           if (r.address.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: IconText(Icons.place_outlined, [r.address, r.landmark].where((s) => s.isNotEmpty).join(', '))),
           if (r.scheduledDate != null) Padding(padding: const EdgeInsets.only(top: 4), child: IconText(Icons.event_rounded, dateTime(r.scheduledDate!))),
+                if (r.problemStarted != null) Padding(padding: const EdgeInsets.only(top: 4), child: IconText(Icons.history_toggle_off_rounded, startedText(r.problemStarted!))),
           if (r.attachmentIds.isNotEmpty) ...[const SizedBox(height: 10), PhotoWrap(r.attachmentIds)],
           if (r.price != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text('${tr('Your price')}: ${rupees(r.price)}', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.primary))),
         ]),

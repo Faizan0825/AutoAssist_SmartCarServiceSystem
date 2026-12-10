@@ -66,8 +66,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   final _photos = <Uint8List>[];
   LatLng? _point;
   String _area = '';
-  bool _scheduled = false;
-  DateTime? _when;
+  String? _started;
   int _minutes = 30;
   ({num low, num high})? _guide;
   bool _busy = false;
@@ -142,7 +141,6 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       case 2:
         if (!_placeForm.currentState!.validate()) return;
         if (_emergency && _point == null) return setState(() => _error = tr('Please share your position so that help can find you.'));
-        if (_scheduled && _when == null) return setState(() => _error = tr('Choose the day and the time.'));
         if (!_emergency && _offer.text.trim().isEmpty && _guide != null) _offer.text = '${_guide!.low.round()}';
     }
     setState(() => _step++);
@@ -187,7 +185,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         if (_point != null) 'coordinates': [_point!.longitude, _point!.latitude],
         'contactPhone': _phone.text.trim(),
         'attachmentIds': ids,
-        if (_scheduled && _when != null) 'scheduledDate': _when!.toUtc().toIso8601String(),
+        if (_started != null) 'problemStarted': _started,
         if (_offer.text.trim().isNotEmpty) 'offeredBudget': int.parse(_offer.text.trim()),
         'expiresInMinutes': _minutes,
       });
@@ -202,16 +200,6 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         });
       }
     }
-  }
-
-  Future<void> _pickWhen() async {
-    final now = DateTime.now();
-    final day = await showDatePicker(context: context, initialDate: _when ?? now.add(const Duration(hours: 2)), firstDate: now, lastDate: now.add(const Duration(days: 60)));
-    if (day == null || !mounted) return;
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_when ?? now.add(const Duration(hours: 2))));
-    if (time == null) return;
-    final chosen = DateTime(day.year, day.month, day.day, time.hour, time.minute);
-    setState(() => _when = chosen);
   }
 
   void _stepOffer(int by) {
@@ -487,28 +475,13 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           padding: const EdgeInsets.only(bottom: 14),
           child: Text(tr('Only the mechanic you book can see your number and exact address.'), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
         ),
-        if (!_emergency) ...[
-          Text(tr('When?'), style: const TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          SegmentedButton<bool>(
-            segments: [
-              ButtonSegment(value: false, label: Text(tr('As soon as possible'))),
-              ButtonSegment(value: true, label: Text(tr('Choose a time'))),
-            ],
-            selected: {_scheduled},
-            onSelectionChanged: (s) => setState(() => _scheduled = s.first),
-          ),
-          if (_scheduled)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: OutlinedButton.icon(
-                onPressed: _pickWhen,
-                icon: const Icon(Icons.event_rounded),
-                label: Text(_when == null ? tr('Choose day and time') : dateTime(_when!)),
-              ),
-            ),
-          const SizedBox(height: 16),
-        ],
+        Text(tr('When did the problem start?'), style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final entry in problemStartedLabels.entries)
+            ChoiceChip(label: Text(tr(entry.value)), selected: _started == entry.key, onSelected: (on) => setState(() => _started = on ? entry.key : null)),
+        ]),
+        const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(18)),
@@ -571,7 +544,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         line(tr('Photos'), _photos.isEmpty ? '' : '${_photos.length}'),
         line(tr('Address'), [_address.text.trim(), _landmark.text.trim()].where((s) => s.isNotEmpty).join(', ')),
         line(tr('Position'), _point == null ? tr('Not shared') : tr('Pin on the map')),
-        line(tr('When'), _scheduled && _when != null ? dateTime(_when!) : tr('As soon as possible')),
+        if (_started != null) line(tr('Started'), tr(problemStartedLabels[_started]!)),
         line(tr('Your price'), _offer.text.trim().isEmpty ? '' : rupees(int.tryParse(_offer.text.trim()))),
         line(tr('Offers for'), duration(_minutes)),
       ]),

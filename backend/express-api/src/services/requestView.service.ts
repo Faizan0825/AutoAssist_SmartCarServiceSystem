@@ -30,7 +30,7 @@ function areaOf(request: any): string {
 function forOtherMechanic(request: any, position?: number[]) {
   const fields = [
     '_id', 'requestNumber', 'serviceCategory', 'carModelName', 'status', 'offeredBudget', 'isEmergency', 'urgency',
-    'carStarts', 'canDrive', 'attachmentIds', 'mediaUrls', 'scheduledDate', 'expiresAt', 'createdAt', 'updatedAt',
+    'carStarts', 'canDrive', 'problemStarted', 'attachmentIds', 'mediaUrls', 'scheduledDate', 'expiresAt', 'createdAt', 'updatedAt',
   ];
   const rough = request.location?.coordinates?.length === 2 ? roughPosition(request.location.coordinates) : undefined;
   const area = areaOf(request);

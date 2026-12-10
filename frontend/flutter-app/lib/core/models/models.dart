@@ -153,6 +153,7 @@ class RepairRequest {
   final DateTime? createdAt;
   final DateTime? expiresAt;
   final DateTime? scheduledDate;
+  final String? problemStarted;
   final List<String> photos;
   final List<String> attachmentIds;
   final List<String> beforePhotoIds;
@@ -201,6 +202,7 @@ class RepairRequest {
         createdAt = _date(json['createdAt']),
         expiresAt = _date(json['expiresAt']),
         scheduledDate = _date(json['scheduledDate']),
+        problemStarted = json['problemStarted'],
         photos = _strings(json['mediaUrls']),
         attachmentIds = _strings(json['attachmentIds']),
         beforePhotoIds = _strings(json['beforePhotoIds']),

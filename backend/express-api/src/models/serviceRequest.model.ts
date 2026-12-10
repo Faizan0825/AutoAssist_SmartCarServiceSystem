@@ -45,6 +45,8 @@ export interface IStatusChange {
   note?: string;
 }
 
+export const PROBLEM_STARTED = ['JUST_NOW', 'MINUTES_30', 'HOUR_1', 'DAY_1', 'WEEK_1'] as const;
+
 export interface IServiceRequest extends Document {
   customerId: mongoose.Types.ObjectId;
   vehicleId: mongoose.Types.ObjectId;
@@ -59,6 +61,8 @@ export interface IServiceRequest extends Document {
   address?: string;
   contactPhone?: string;
   carStarts?: 'YES' | 'SOMETIMES' | 'NO';
+  /** When the customer first noticed the problem. */
+  problemStarted?: (typeof PROBLEM_STARTED)[number];
   status: ServiceRequestStatus;
   requestNumber?: string;
   area?: string;
@@ -123,6 +127,7 @@ const ServiceRequestSchema = new Schema<IServiceRequest>(
     address: { type: String, trim: true },
     contactPhone: { type: String, trim: true },
     carStarts: { type: String, enum: ['YES', 'SOMETIMES', 'NO'] },
+    problemStarted: { type: String, enum: PROBLEM_STARTED },
     status: {
       type: String,
       enum: REQUEST_STATUSES,

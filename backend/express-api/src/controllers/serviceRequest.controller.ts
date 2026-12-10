@@ -7,7 +7,7 @@ import { nextNumber } from '../models/counter.model.js';
 import { PaymentModel } from '../models/payment.model.js';
 import { getSettings } from '../models/platformSettings.model.js';
 import { ReviewModel } from '../models/review.model.js';
-import { REQUEST_STATUSES, ServiceRequestModel } from '../models/serviceRequest.model.js';
+import { PROBLEM_STARTED, REQUEST_STATUSES, ServiceRequestModel } from '../models/serviceRequest.model.js';
 import { IUser, UserModel } from '../models/user.model.js';
 import { VehicleModel } from '../models/vehicle.model.js';
 import * as booking from '../services/booking.service.js';
@@ -38,6 +38,7 @@ const details = {
   description: z.string().trim().min(1, 'Please describe the problem').max(2000),
   carStarts: optional(z.enum(['YES', 'SOMETIMES', 'NO'])),
   canDrive: optional(z.boolean()),
+  problemStarted: optional(z.enum(PROBLEM_STARTED)),
   urgency: z.enum(['NORMAL', 'URGENT']).default('NORMAL'),
   address: optional(z.string().trim().max(250)),
   area: optional(z.string().trim().max(120)),
@@ -66,6 +67,7 @@ export const editRequestSchema = z.object({
   description: details.description.optional(),
   carStarts: details.carStarts,
   canDrive: details.canDrive,
+  problemStarted: details.problemStarted,
   urgency: z.enum(['NORMAL', 'URGENT']).optional(),
   landmark: details.landmark,
   contactPhone: details.contactPhone,
@@ -237,7 +239,7 @@ export class ServiceRequestController {
       customerId: old.customerId, vehicleId: old.vehicleId, serviceCategory: old.serviceCategory,
       carModelName: old.carModelName, description: old.description, location: old.location, address: old.address,
       area: old.area, landmark: old.landmark, contactPhone: old.contactPhone, carStarts: old.carStarts,
-      canDrive: old.canDrive, urgency: old.urgency, attachmentIds: old.attachmentIds, mediaUrls: old.mediaUrls,
+      canDrive: old.canDrive, problemStarted: old.problemStarted, urgency: old.urgency, attachmentIds: old.attachmentIds, mediaUrls: old.mediaUrls,
       offeredBudget: old.offeredBudget, isEmergency: old.isEmergency,
       scheduledDate: old.scheduledDate && old.scheduledDate > new Date() ? old.scheduledDate : undefined,
       requestNumber: await nextNumber('AA'),

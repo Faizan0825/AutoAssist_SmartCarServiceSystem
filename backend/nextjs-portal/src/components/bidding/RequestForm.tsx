@@ -20,7 +20,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { fetchFromApi } from '@/lib/api';
-import { CAR_STARTS, rupees } from '@/lib/bidding';
+import { CAR_STARTS, rupees, PROBLEM_STARTED } from '@/lib/bidding';
 import { useConfig } from '@/lib/config';
 
 const CATEGORY_ICONS: Record<string, React.ElementType> = {
@@ -85,7 +85,7 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
 
   const [address, setAddress] = useState('');
   const [landmark, setLandmark] = useState('');
-  const [scheduledDate, setScheduledDate] = useState('');
+  const [problemStarted, setProblemStarted] = useState('');
   const [coords, setCoords] = useState<[number, number] | null>(null);
   const [locating, setLocating] = useState(false);
   const [phone, setPhone] = useState('');
@@ -172,7 +172,7 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
           mediaUrls: photos,
           address: address.trim(),
           landmark: landmark.trim(),
-          scheduledDate: scheduledDate ? new Date(scheduledDate).toISOString() : undefined,
+          problemStarted: problemStarted || undefined,
           coordinates: coords || undefined,
           contactPhone: phone.trim(),
           offeredBudget: Number(offer),
@@ -475,10 +475,26 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
             <span className={labelClass}>Landmark (optional)</span>
             <input maxLength={200} value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Opposite the petrol station" className={inputClass} />
           </label>
-          <label className="block">
-            <span className={labelClass}>When? Leave empty for as soon as possible</span>
-            <input type="datetime-local" value={scheduledDate} onChange={(e) => setScheduledDate(e.target.value)} className={inputClass} />
-          </label>
+          <div>
+            <span className={labelClass}>When did the problem start?</span>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(PROBLEM_STARTED).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={problemStarted === value}
+                  onClick={() => setProblemStarted(problemStarted === value ? '' : value)}
+                  className={`px-3 py-2 rounded-xl border text-sm font-semibold transition ${
+                    problemStarted === value
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                      : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           <label className="block">
             <span className={labelClass}>Mobile number *</span>
             <input required type="tel" minLength={10} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0300 1234567" className={inputClass} />

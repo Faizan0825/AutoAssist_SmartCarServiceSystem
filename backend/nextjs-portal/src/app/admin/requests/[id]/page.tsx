@@ -9,7 +9,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { Alert, Ask, Badge, Card, danger, Facts, Page, Question, secondary } from '@/components/admin/ui';
 import { dateTime, TICKET_STATUS, useAdmin, useData, words } from '@/lib/admin';
 import { postToApi } from '@/lib/api';
-import { BID_STATUS, carLabel, categoryLabel, rupees, STATUS, WORK_STATUSES } from '@/lib/bidding';
+import { BID_STATUS, carLabel, categoryLabel, PROBLEM_STARTED, rupees, STATUS, WORK_STATUSES } from '@/lib/bidding';
 
 const ACTIONS: Record<string, string> = {
   OFFER: 'Offer', COUNTER: 'Customer suggests', ACCEPT_COUNTER: 'Mechanic agrees', DECLINE_COUNTER: 'Mechanic keeps the price', WITHDRAW: 'Withdrawn', DECLINE: 'Declined by the customer',
@@ -58,7 +58,7 @@ export default function RequestPage() {
                 ['Customer', person(r.customerId)], ['Mechanic', person(r.assignedMechanicId)], ['Type of repair', categoryLabel(r.serviceCategory)],
                 ['Address', [r.address, r.landmark].filter(Boolean).join(', ')], ['Area', r.area],
                 ['Position', coords?.length === 2 && <a href={`https://www.google.com/maps/search/?api=1&query=${coords[1]},${coords[0]}`} target="_blank" rel="noopener noreferrer" className="text-emerald-700 underline">Open the map</a>],
-                ['Planned for', r.scheduledDate && dateTime(r.scheduledDate)], ['Offers until', dateTime(r.expiresAt)],
+                ['Problem started', PROBLEM_STARTED[r.problemStarted]], ['Planned for', r.scheduledDate && dateTime(r.scheduledDate)], ['Offers until', dateTime(r.expiresAt)],
                 ["Customer's price", r.offeredBudget && rupees(r.offeredBudget)], ['First agreed price', r.originalPrice && rupees(r.originalPrice)], ['Agreed price now', r.agreedPrice && rupees(r.agreedPrice)],
                 ['Cancelled', r.cancelReason && `${r.cancelReason} (${r.cancelledBy?.name || 'deleted account'})`],
               ]}

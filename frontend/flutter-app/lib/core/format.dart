@@ -42,6 +42,17 @@ String categoryName(String key) {
   return Lang.isUrdu && category.nameUr.isNotEmpty ? category.nameUr : tr(category.name);
 }
 
+/// When the customer first noticed the problem.
+const problemStartedLabels = {
+  'JUST_NOW': 'Just now',
+  'MINUTES_30': '30 minutes ago',
+  'HOUR_1': '1 hour ago',
+  'DAY_1': 'A day ago',
+  'WEEK_1': 'A week or more ago',
+};
+
+String startedText(String value) => tr('Started: {when}', {'when': tr(problemStartedLabels[value] ?? value)});
+
 IconData categoryIcon(String key) => switch (key) {
       'ENGINE_DIAGNOSTIC' => Icons.settings_rounded,
       'BRAKE_SERVICE' => Icons.album_rounded,

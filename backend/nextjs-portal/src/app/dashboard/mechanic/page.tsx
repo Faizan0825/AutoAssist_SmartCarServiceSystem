@@ -8,7 +8,7 @@ import { CarStartsBadge } from '@/components/bidding/CarStartsBadge';
 import { GoogleMapView } from '@/components/GoogleMapView';
 import { PrivateFile } from '@/components/PrivateFile';
 import { fetchFromApi, postToApi } from '@/lib/api';
-import { BID_STATUS, carLabel, categoryLabel, chatHref, connectSocket, isBiddingOpen, rupees, WORK_STATUSES } from '@/lib/bidding';
+import { BID_STATUS, carLabel, categoryLabel, chatHref, connectSocket, isBiddingOpen, PROBLEM_STARTED, rupees, WORK_STATUSES } from '@/lib/bidding';
 import { useConfig } from '@/lib/config';
 
 const EMPTY_BID = { laborCost: '', partsCost: '', inspectionFee: '', note: '' };
@@ -288,6 +288,7 @@ export default function MechanicJobsPage() {
                 </span>
                 <span className="block text-sm text-slate-600 line-clamp-2">{r.description}</span>
                 <CarStartsBadge value={r.carStarts} />
+                {r.problemStarted && <span className="block text-xs text-slate-500">Problem started: {PROBLEM_STARTED[r.problemStarted]}</span>}
                 <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
                   <span className="flex items-center gap-1"><User className="w-3.5 h-3.5" /> {r.customerId?.name || 'Customer'}</span>
                   {(r.address || r.distanceKm != null) && (
@@ -318,6 +319,7 @@ export default function MechanicJobsPage() {
                   <span className="font-semibold">{categoryLabel(selected.serviceCategory)}:</span> {selected.description}
                 </p>
                 <CarStartsBadge value={selected.carStarts} />
+                {selected.problemStarted && <p className="text-sm text-slate-600">Problem started: {PROBLEM_STARTED[selected.problemStarted]}</p>}
               </div>
 
               {selected.mediaUrls?.length > 0 && (

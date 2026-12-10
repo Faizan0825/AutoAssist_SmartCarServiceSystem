@@ -690,4 +690,12 @@ const Map<String, String> urduTexts = {
   'Car models it fits': 'کن ماڈلز میں لگتا ہے',
   'Part number (optional)': 'پارٹ نمبر (اختیاری)',
   'List for sale': 'فروخت کے لیے لگائیں',
+  'When did the problem start?': 'مسئلہ کب شروع ہوا؟',
+  'Just now': 'ابھی ابھی',
+  '30 minutes ago': '30 منٹ پہلے',
+  '1 hour ago': '1 گھنٹہ پہلے',
+  'A day ago': 'ایک دن پہلے',
+  'A week or more ago': 'ایک ہفتہ یا اس سے پہلے',
+  'Started': 'شروع ہوا',
+  'Started: {when}': 'شروع ہوا: {when}',
 };

@@ -11,7 +11,7 @@ import { GoogleMapView } from '@/components/GoogleMapView';
 import { PrivateFile } from '@/components/PrivateFile';
 import { StatusBadge } from '@/components/StatusBadge';
 import { fetchFromApi, postToApi } from '@/lib/api';
-import { carLabel, categoryLabel, connectSocket, isBiddingOpen, rupees } from '@/lib/bidding';
+import { carLabel, categoryLabel, connectSocket, isBiddingOpen, PROBLEM_STARTED, rupees } from '@/lib/bidding';
 import { currentUser } from '@/lib/session';
 
 export default function RequestDetailPage() {
@@ -88,6 +88,7 @@ export default function RequestDetailPage() {
               [
                 ['Place', request.address],
                 ['Landmark', request.landmark],
+                ['Problem started', PROBLEM_STARTED[request.problemStarted]],
                 ['Planned for', request.scheduledDate && new Date(request.scheduledDate).toLocaleString('en-PK')],
                 ["Customer's price", request.offeredBudget && rupees(request.offeredBudget)],
                 ['Sent', new Date(request.createdAt).toLocaleString('en-PK')],

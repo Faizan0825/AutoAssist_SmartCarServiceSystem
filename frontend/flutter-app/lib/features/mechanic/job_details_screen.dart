@@ -90,6 +90,7 @@ class _JobScreenState extends State<JobScreen> with LiveReload {
                 carStartsPill(r.carStarts),
                 if (r.address.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: IconText(Icons.place_outlined, [r.address, r.landmark].where((s) => s.isNotEmpty).join(', '))),
                 if (r.scheduledDate != null) Padding(padding: const EdgeInsets.only(top: 4), child: IconText(Icons.event_rounded, dateTime(r.scheduledDate!))),
+                if (r.problemStarted != null) Padding(padding: const EdgeInsets.only(top: 4), child: IconText(Icons.history_toggle_off_rounded, startedText(r.problemStarted!))),
                 if (r.attachmentIds.isNotEmpty) ...[const SizedBox(height: 10), PhotoWrap(r.attachmentIds)],
               ]),
             ),

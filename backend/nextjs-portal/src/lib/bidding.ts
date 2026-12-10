@@ -71,3 +71,12 @@ export function connectSocket(): Socket {
     auth: (cb) => cb({ token: localStorage.getItem('autoassist_token') }),
   });
 }
+
+/** When the customer first noticed the problem. */
+export const PROBLEM_STARTED: Record<string, string> = {
+  JUST_NOW: 'Just now',
+  MINUTES_30: '30 minutes ago',
+  HOUR_1: '1 hour ago',
+  DAY_1: 'A day ago',
+  WEEK_1: 'A week or more ago',
+};
