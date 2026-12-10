@@ -4,6 +4,7 @@ import { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 import { BidModel } from '../models/bid.model.js';
 import { DiagnosisSessionModel } from '../models/diagnosisSession.model.js';
 import { nextNumber } from '../models/counter.model.js';
+import { PaymentModel } from '../models/payment.model.js';
 import { getSettings } from '../models/platformSettings.model.js';
 import { ReviewModel } from '../models/review.model.js';
 import { REQUEST_STATUSES, ServiceRequestModel } from '../models/serviceRequest.model.js';
