@@ -13,6 +13,7 @@ import '../../core/widgets/common.dart';
 import '../account/account_screen.dart';
 import '../account/notifications_screen.dart';
 import '../chat/chat_screen.dart';
+import 'diagnosis_screen.dart';
 import 'garage_screen.dart';
 import 'new_request_screen.dart';
 import 'request_screen.dart';
@@ -198,6 +199,21 @@ class _CustomerHomeState extends State<CustomerHome> with LiveReload {
                   const Icon(Icons.chevron_right_rounded, color: AppColors.danger),
                 ]),
               ),
+            ),
+            const SizedBox(height: 10),
+            AppCard(
+              onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DiagnosisScreen(vehicles: _vehicles))).then((_) => reload()),
+              child: Row(children: [
+                const CircleAvatar(backgroundColor: AppColors.primarySoft, child: Icon(Icons.fact_check_outlined, color: AppColors.primary)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(tr('Check my car'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    Text(tr('Find the likely problem before you book'), style: const TextStyle(color: AppColors.textSecondary)),
+                  ]),
+                ),
+                const Icon(Icons.chevron_right_rounded),
+              ]),
             ),
             const SectionTitle('What needs repair?'),
             GridView.count(

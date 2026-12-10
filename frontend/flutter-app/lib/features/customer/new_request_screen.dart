@@ -25,7 +25,13 @@ class NewRequestScreen extends StatefulWidget {
   final String? category;
   final bool emergency;
   final List<Vehicle> vehicles;
-  const NewRequestScreen({super.key, this.category, this.emergency = false, this.vehicles = const []});
+
+  /// Filled in when the request starts from a car check.
+  final String? vehicleId;
+  final String details;
+  final String? diagnosisId;
+  final bool urgent;
+  const NewRequestScreen({super.key, this.category, this.emergency = false, this.vehicles = const [], this.vehicleId, this.details = '', this.diagnosisId, this.urgent = false});
 
   @override
   State<NewRequestScreen> createState() => _NewRequestScreenState();
@@ -51,7 +57,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
 
   int _step = 0;
   late List<Vehicle> _vehicles = widget.vehicles;
-  late String _vehicleId = (_vehicles.where((v) => v.isDefault).firstOrNull ?? _vehicles.firstOrNull)?.id ?? _newCar;
+  late String _vehicleId = widget.vehicleId ?? (_vehicles.where((v) => v.isDefault).firstOrNull ?? _vehicles.firstOrNull)?.id ?? _newCar;
   String _fuel = 'PETROL';
   late String? _category = widget.emergency ? emergencyCategory : widget.category;
   final _symptoms = <String>{};
@@ -76,6 +82,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     super.initState();
     final user = Session.user.value!;
     _phone.text = formatPhone(user.phone);
+    _details.text = widget.details;
     final place = PlaceChoice.current.value;
     if (place != null) {
       _point = place.point;
@@ -171,7 +178,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         'description': description,
         if (_carStarts != null) 'carStarts': _carStarts,
         if (_canDrive != null) 'canDrive': _canDrive == 'YES',
-        'urgency': _emergency ? 'URGENT' : 'NORMAL',
+        'urgency': _emergency || widget.urgent ? 'URGENT' : 'NORMAL',
+        if (widget.diagnosisId != null) 'diagnosisId': widget.diagnosisId,
         'isEmergency': _emergency,
         'address': _address.text.trim(),
         if (_area.isNotEmpty) 'area': _area,
