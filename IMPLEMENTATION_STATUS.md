@@ -1,3 +1,5 @@
+> Out of date. The current status is in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+
 # AutoAssist — Implementation Status Report
 
 **Updated:** December 5, 2026  

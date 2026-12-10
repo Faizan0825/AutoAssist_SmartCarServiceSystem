@@ -3,7 +3,7 @@
 The stack stays: Express + MongoDB API, Flutter app (customer and mechanic), Next.js website (with the admin portal).
 The version before the upgrade is saved in Git as the tag `checkpoint-before-upgrade`.
 
-An item is ticked only when it is built **and** has been tested.
+An item is ticked only when it is built **and** has been tested (automated tests or a browser run; not yet on a real phone or with real provider accounts).
 
 ## What the audit found
 
@@ -31,39 +31,39 @@ An item is ticked only when it is built **and** has been tested.
 ## Phases
 
 ### 1. Foundation
-- [ ] Sessions per device, suspension, admin roles and permissions
-- [ ] Registration, sign in, email and phone codes, password reset, Google sign-in (API)
-- [ ] Protected file storage for photos and identity documents
-- [ ] Categories, service areas and platform settings
-- [ ] Migration of existing data
-- [ ] App: splash, welcome, sign in, sign up, role, verification
+- [x] Sessions per device, suspension, admin roles and permissions
+- [x] Registration, sign in, email and phone codes, password reset, Google sign-in (API)
+- [x] Protected file storage for photos and identity documents
+- [x] Categories, service areas and platform settings
+- [x] Migration of existing data
+- [x] App: splash, welcome, sign in, sign up, role, verification
 
 ### 2. Core marketplace
-- [ ] Garage with photo and default car
-- [ ] Complete request flow with map, landmark, schedule and review
-- [ ] Matching by category, distance, approval, availability and capacity
-- [ ] Offers: send, change, withdraw, decline, counter-offer, sort
-- [ ] One booking per request, also when two people act at once
-- [ ] Expiry, extension and repost
+- [x] Garage with photo and default car
+- [x] Complete request flow with map, landmark, schedule and review
+- [x] Matching by category, distance, approval, availability and capacity
+- [x] Offers: send, change, withdraw, decline, counter-offer, sort
+- [x] One booking per request, also when two people act at once
+- [x] Expiry, extension and repost
 
 ### 3. Service execution
-- [ ] Booking steps with start code and history
-- [ ] Live location only while the mechanic is on the way
-- [ ] Extra costs need the customer's approval
-- [ ] Chat with photos, location, read receipts, report and block
-- [ ] Notification centre and preferences
-- [ ] Reviews and disputes
+- [x] Booking steps with start code and history
+- [x] Live location only while the mechanic is on the way
+- [x] Extra costs need the customer's approval
+- [x] Chat with photos, location, read receipts, report and block
+- [x] Notification centre and preferences
+- [x] Reviews and disputes
 
 ### 4. Admin portal
-- [ ] Overview, customers, mechanic verification, requests and offers, live operations
-- [ ] Support tickets, categories, areas, settings, staff roles, audit log
+- [x] Overview, customers, mechanic verification, requests and offers, live operations
+- [x] Support tickets, categories, areas, settings, staff roles, audit log
 
 ### 5. Money and extras
-- [ ] Invoices, cash confirmation, commission, earnings, refunds, CSV and Excel
-- [ ] Emergency and scheduled requests
-- [ ] Urdu with right-to-left layout
+- [x] Invoices, cash confirmation, commission, earnings, refunds, CSV and Excel
+- [x] Emergency and scheduled requests
+- [x] Urdu with right-to-left layout
 
 ### 6. Testing and deployment preparation
-- [ ] The 23 test scenarios
-- [ ] API documentation, setup and deployment guide, `.env.example`
-- [ ] List of finished features and of integrations that need an account
+- [x] The 23 test scenarios
+- [x] API documentation, setup and deployment guide, `.env.example`
+- [x] List of finished features and of integrations that need an account

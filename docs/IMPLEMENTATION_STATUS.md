@@ -1,44 +1,59 @@
 # AutoAssist – Implementation status
 
-Updated: 2026-12-09. Everything below is local only (not pushed). A Git checkpoint exists: tag `checkpoint-before-upgrade`.
+Updated: 2026-12-10. Everything is committed locally and not pushed.
+Git checkpoints: `checkpoint-before-upgrade`, `checkpoint-before-fyp-completion`.
 
-## Done and tested
+## Checks
 
-| Part | What exists | How it was checked |
+| Check | Result |
+|---|---|
+| API automated tests (temporary database) | 38 pass |
+| App analysis and tests | clean, 15 pass |
+| App end-to-end in a headless browser: sign-up → request → counter-offer → booking → extra cost → repair → cash → review, car check, history, spare parts, Urdu | passes, no browser errors |
+| API production dependencies | `npm audit`: no known vulnerabilities |
+
+## The five phases of the implementation plan
+
+| Phase | State | Remaining |
 |---|---|---|
-| **Backend API** (`backend/express-api`) | Sign-up and sign-in with sessions, email/SMS codes, password reset, no public admin sign-up. Private file storage, cars, requests, bidding with counter-offers, booking steps with start code, extra costs that need customer approval. Cash payments with invoices and commission, reviews, chat, notifications, support tickets. Admin API with six staff roles and a tamper-checked audit log. Automatic upgrade of old data. | 32 automated tests pass (covers the 23 scenarios). No known security vulnerabilities. Committed locally. |
-| **Website** (`backend/nextjs-portal`) | Home, sign-in, sign-up, forgot password, request flow, offer comparison, booking screen, chat, mechanic application and job screens, settings, support, legal pages. | Full customer → mechanic → payment → review flow ran in a real browser, no errors. |
-| **Admin portal** (`/admin`) | Overview with charts, live map, requests and offers, customers, mechanics with documents and approval, money and refunds, tickets, reviews, repair types, areas, settings, staff, audit log, CSV/Excel export. | All pages opened and used in the browser, including phone width. Committed locally. |
+| 1. Environment and base setup | Done | – |
+| 2. Database and authentication | Done: accounts, sessions, codes, roles, private files, migrations | Real Atlas database not yet used with this version; Google sign-in, email and SMS need accounts |
+| 3. Core service operations and booking | Done: live search and offers, price negotiation, one booking per request, booking steps, car check to booking, repair history, spare parts, emergencies | No portal screens for diagnosis rules or spare-part moderation |
+| 4. Real-time and notifications | Live updates and in-app notifications done | Phone push: needs Firebase, and the app does not include the Firebase package yet |
+| 5. Billing, reporting and deployment | Cash invoices, commission, earnings, exports, unusual-price warnings, guides | Digital payments (merchant accounts), deployment, builds for real phones |
 
-## Written, not fully proven
+## Algorithms
 
-**Flutter app** (`frontend/flutter-app`): every screen on the list, with Urdu and right-to-left.
-- Analysis is clean; 12 tests pass.
-- In the browser: sign-up and mechanic sign-in work. The request form is being tested (one scroll bug already found and fixed).
-- Not yet run in a browser: sending a request, offers, booking steps, payment, review.
-- Not committed yet.
+| Algorithm | Where |
+|---|---|
+| Rule-based diagnosis with spelling tolerance | `services/diagnosis.service.ts`, `config/diagnosisRules.ts` |
+| Priority queue (binary heap) | `utils/priorityQueue.ts`: diagnosis results, the mechanic's job list |
+| Haversine distance | `utils/distance.ts` |
+| Search-radius escalation | `services/matching.service.ts`: doubles until 3 mechanics or the area's limit |
+| Linear search | rule matching and mechanic filtering |
+| Median and inter-quartile range | `services/pricing.service.ts` |
 
-## Still to do
+The app's own "newest / nearest / highest price" sorting replaces the server's priority order on the mechanic's screen.
 
-1. Finish the app's browser test, fix what it finds, commit it.
-2. Write `docs/SETUP.md`, a deployment guide, API documentation, updated `.env.example`, a Docker file for the database, and tick the boxes in `docs/UPGRADE_PLAN.md`.
-3. Final security review.
+## About the supplied workshop dataset
+
+The 1,000 rows look generated: complaints do not match the service type, every service costs anything from about
+10,000 to 120,000, and the places and currency are not Pakistani. It is **not** used for diagnosis or prices. Only its
+misspellings ("Brake Falure", "engine knoking", "oilchng") are used, to understand how people type. The file contains
+names and phone numbers and is not in the repository.
+
+## Not done
+
+- Optional ChatGPT/Ollama symptom extraction.
+- Nothing has been built or tried on a real Android or iPhone (no Android SDK or Java on this computer).
+- Google sign-in, real email, SMS and push were never run with real accounts.
+- The website's full customer flow was last run in a browser before the changes of 2026-12-10; its changed pages
+  type-check. The website and portal are English only.
+- Invoices are shared as text, not PDF. The Inter font is not bundled.
+- The Docker file was not run (Docker is not installed here).
 
 ## Needs the owner
 
-- **Google sign-in:** a Google client ID.
-- **Email and SMS:** an email account; Twilio (code is ready).
-- **Push messages:** a Firebase project (the Firebase package is not in the app until the config files exist).
-- **Easypaisa / JazzCash:** merchant accounts. Only cash works today.
-- **Database:** allow network access on Atlas and **back it up before the first start** – the upgrade changes the data.
-- **Phone builds:** Android/iOS tools and signing. This computer has no Java or Android SDK, so nothing was built or tested on a real phone.
-- **Business decisions:** the 10% commission is a placeholder; the terms and privacy texts are drafts for a lawyer.
-
-## Known gaps
-
-- Urdu covers the app only; the website and portal are English.
-- Requests accept photos only in the app (the server also accepts video).
-- Invoices are shared as text, not PDF.
-- The Inter font is not bundled yet.
-- The spare-parts, diagnosis and service-history pages were not reworked.
-- Google sign-in, real email/SMS/push and the Figma import were never run with real accounts.
+- Accounts: see the table in [DEPLOYMENT.md](DEPLOYMENT.md).
+- Back up the Atlas database before the first start of this version.
+- Decide the commission (10% is a placeholder); have the legal texts and the diagnosis rules reviewed.
