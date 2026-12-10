@@ -322,6 +322,7 @@ class Offer {
   final bool acceptedCustomerPrice;
   final String note;
   final String label;
+  final String priceCheck;
   final num score;
   final num? distanceKm;
   final num? counterAmount;
@@ -344,6 +345,7 @@ class Offer {
         acceptedCustomerPrice = json['acceptedCustomerBudget'] ?? false,
         note = json['note'] ?? '',
         label = json['recommendationLabel'] ?? '',
+        priceCheck = json['priceCheck'] ?? '',
         score = _num(json['score']),
         distanceKm = json['distanceKm'],
         counterAmount = json['counterAmount'],

@@ -157,6 +157,8 @@ class _OfferCard extends StatelessWidget {
       highlighted: offer.label == 'Best Match',
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (offer.label.isNotEmpty) ...[Pill.good(tr(offer.label)), const SizedBox(height: 8)],
+        if (offer.priceCheck == 'HIGH') ...[Pill.warning(tr('Much higher than usual')), const SizedBox(height: 8)],
+        if (offer.priceCheck == 'LOW') ...[Pill.warning(tr('Much lower than usual')), const SizedBox(height: 8)],
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Avatar(m?.name ?? '?', fileId: m?.avatarId),
           const SizedBox(width: 12),

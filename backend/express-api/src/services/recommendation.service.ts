@@ -1,13 +1,12 @@
 import { IBid } from '../models/bid.model.js';
-import { RepairHistoryModel } from '../models/repairHistory.model.js';
 import { IServiceRequest } from '../models/serviceRequest.model.js';
 import { IUser } from '../models/user.model.js';
+import { comparablePrices, judgePrice, priceStats } from './pricing.service.js';
 import { distanceBetween } from './requestAccess.service.js';
 
 /** How much each point counts for "Best match". The customer always makes the choice. */
 export const BID_WEIGHTS = { price: 0.3, rating: 0.25, distance: 0.2, experience: 0.15, arrival: 0.1 };
 const USUAL_PRICE_BONUS = 10;
-const ENOUGH_REPAIRS = 5;
 
 /** 1 for the best value in the list, 0 for the worst. */
 const share = (value: number, values: number[], lowerIsBetter: boolean) => {
@@ -22,13 +21,8 @@ const share = (value: number, values: number[], lowerIsBetter: boolean) => {
  * which is removed from the result.
  */
 export async function rankOffers(request: IServiceRequest, bids: IBid[]) {
-  const usual = await RepairHistoryModel.find({ serviceCategory: request.serviceCategory })
-    .select('totalCost')
-    .sort({ serviceDate: -1 })
-    .limit(50)
-    .lean();
-  const usualPrice =
-    usual.length >= ENOUGH_REPAIRS ? usual.reduce((sum, repair) => sum + repair.totalCost, 0) / usual.length : null;
+  const stats = priceStats(await comparablePrices(request.serviceCategory, request.location?.coordinates));
+  const usualPrice = stats?.median;
 
   const items = bids.map((bid) => {
     const mechanic = bid.mechanicId as unknown as IUser;
@@ -83,6 +77,7 @@ export async function rankOffers(request: IServiceRequest, bids: IBid[]) {
         ...json,
         score: item.score,
         distanceKm: item.distanceKm,
+        priceCheck: stats ? judgePrice(item.bid.totalCost, stats) : undefined,
         recommendationLabel: labels.find(([, winner]) => winner === item)?.[0],
       };
     });

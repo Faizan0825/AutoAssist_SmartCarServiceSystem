@@ -628,4 +628,6 @@ const Map<String, String> urduTexts = {
   'What to do': 'کیا کریں',
   'This is a guide from your symptoms, not an inspection. A mechanic has to confirm the fault.': 'یہ علامات کی بنیاد پر رہنمائی ہے، معائنہ نہیں۔ خرابی کی تصدیق مکینک کرے گا۔',
   'Earlier checks': 'پچھلی جانچ',
+  'Much higher than usual': 'عام قیمت سے بہت زیادہ',
+  'Much lower than usual': 'عام قیمت سے بہت کم',
 };

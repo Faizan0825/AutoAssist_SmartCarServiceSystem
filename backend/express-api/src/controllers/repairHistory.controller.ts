@@ -4,6 +4,7 @@ import { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { RepairHistoryModel } from '../models/repairHistory.model.js';
 import { VehicleModel } from '../models/vehicle.model.js';
+import { comparablePrices, judgePrice, priceStats } from '../services/pricing.service.js';
 
 export class RepairHistoryController {
   static async getMyRepairHistory(req: AuthenticatedRequest, res: Response) {
@@ -45,26 +46,18 @@ export class RepairHistoryController {
         .populate('mechanicId', 'name avgRating')
         .sort({ serviceDate: -1 });
 
-      // Simple price comparison within same category
-      const enriched = await Promise.all(
-        records.map(async (r) => {
-          const similar = await RepairHistoryModel.find({
-            serviceCategory: r.serviceCategory,
-            _id: { $ne: r._id },
-          }).select('totalCost');
-
-          const data = r.toJSON() as any;
-          if (similar.length >= 3) {
-            const avg = similar.reduce((s, x) => s + x.totalCost, 0) / similar.length;
-            data.marketAvg = Math.round(avg);
-            data.vsMarket = r.totalCost > avg * 1.3 ? 'above' : r.totalCost < avg * 0.7 ? 'below' : 'normal';
-          } else {
-            data.marketAvg = null;
-          }
-          return data;
-        })
+      // Compared with the median of confirmed payments; no comparison when there are too few
+      const categories = [...new Set(records.map((r) => r.serviceCategory))];
+      const stats = new Map(
+        await Promise.all(categories.map(async (c) => [c, priceStats(await comparablePrices(c))] as const))
       );
-
+      const enriched = records.map((r) => {
+        const data = r.toJSON() as any;
+        const usual = stats.get(r.serviceCategory);
+        data.marketAvg = usual ? Math.round(usual.median) : null;
+        if (usual) data.vsMarket = { HIGH: 'above', LOW: 'below', USUAL: 'normal' }[judgePrice(r.totalCost, usual)];
+        return data;
+      });
       return ApiResponse.success(res, 'Vehicle repair history', enriched);
     } catch (error: any) {
       return ApiResponse.error(res, error.message, 500);

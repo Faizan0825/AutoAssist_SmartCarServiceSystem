@@ -4,7 +4,6 @@ import { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 import { BidModel } from '../models/bid.model.js';
 import { DiagnosisSessionModel } from '../models/diagnosisSession.model.js';
 import { nextNumber } from '../models/counter.model.js';
-import { PaymentModel } from '../models/payment.model.js';
 import { getSettings } from '../models/platformSettings.model.js';
 import { ReviewModel } from '../models/review.model.js';
 import { REQUEST_STATUSES, ServiceRequestModel } from '../models/serviceRequest.model.js';
@@ -14,6 +13,7 @@ import * as booking from '../services/booking.service.js';
 import { findArea, findCategory } from '../services/catalog.service.js';
 import { assertOwnFiles, inspectFile } from '../services/file.service.js';
 import { broadcastRequest } from '../services/matching.service.js';
+import { comparablePrices, priceStats } from '../services/pricing.service.js';
 import { assertContactVerified, coordinatesSchema, objectId, PUBLIC_MECHANIC_FIELDS } from '../services/profile.service.js';
 import { idOf, isOpen, MATCH_FIELDS, mechanicCanView, suits } from '../services/requestAccess.service.js';
 import { presentRequest, REQUEST_POPULATE } from '../services/requestView.service.js';
@@ -442,19 +442,14 @@ export class ServiceRequestController {
 
   /** Usual prices come from paid invoices only; without enough of them there is no range. */
   static async priceGuide(req: AuthenticatedRequest, res: Response) {
-    const totals = await PaymentModel.aggregate([
-      { $match: { status: 'PAID', paidAt: { $gt: new Date(Date.now() - 365 * 86_400_000) } } },
-      { $lookup: { from: 'servicerequests', localField: 'requestId', foreignField: '_id', as: 'request' } },
-      { $match: { 'request.serviceCategory': String(req.query.category || '') } },
-      { $project: { price: { $subtract: ['$total', '$serviceFee'] } } },
-      { $sort: { price: 1 } },
-    ]);
-    const at = (share: number) => Math.round(totals[Math.floor((totals.length - 1) * share)].price / 100) * 100;
+    const position = [Number(req.query.lng), Number(req.query.lat)];
+    const near = req.query.lng && req.query.lat && coordinatesSchema.safeParse(position).success ? position : undefined;
+    const stats = priceStats(await comparablePrices(String(req.query.category || ''), near));
+    const round = (value: number) => Math.round(value / 100) * 100;
     return ApiResponse.success(
       res,
       'Usual price',
-      totals.length >= 10 ? { low: at(0.25), high: at(0.75), repairs: totals.length } : null
+      stats && { low: round(stats.low), median: round(stats.median), high: round(stats.high), repairs: stats.repairs }
     );
   }
 }
-

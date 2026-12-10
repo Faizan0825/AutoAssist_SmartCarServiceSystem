@@ -110,17 +110,17 @@ export default function HistoryPage() {
                     <div className="mt-2">
                       {r.vsMarket === 'above' && (
                         <div className="flex items-center gap-1 text-xs text-orange-600 bg-orange-50 rounded-lg px-2 py-1">
-                          <TrendingUp className="w-3 h-3" /> Above market avg ({rupees(r.marketAvg)})
+                          <TrendingUp className="w-3 h-3" /> Unusually high, usual is about ({rupees(r.marketAvg)})
                         </div>
                       )}
                       {r.vsMarket === 'below' && (
                         <div className="flex items-center gap-1 text-xs text-green-600 bg-green-50 rounded-lg px-2 py-1">
-                          <TrendingDown className="w-3 h-3" /> Below market avg ({rupees(r.marketAvg)})
+                          <TrendingDown className="w-3 h-3" /> Unusually low, usual is about ({rupees(r.marketAvg)})
                         </div>
                       )}
                       {r.vsMarket === 'normal' && (
                         <div className="flex items-center gap-1 text-xs text-slate-500 bg-slate-50 rounded-lg px-2 py-1">
-                          <Minus className="w-3 h-3" /> Near market avg ({rupees(r.marketAvg)})
+                          <Minus className="w-3 h-3" /> Usual price, about ({rupees(r.marketAvg)})
                         </div>
                       )}
                     </div>

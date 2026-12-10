@@ -110,7 +110,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
 
   Future<void> _loadGuide(String category) async {
     try {
-      final data = await ApiClient.get('/requests/price-guide?category=$category');
+      final data = await ApiClient.get('/requests/price-guide?category=$category${_point == null ? '' : '&lng=${_point!.longitude}&lat=${_point!.latitude}'}');
       if (!mounted || _category != category) return;
       setState(() => _guide = data is Map ? (low: data['low'] as num, high: data['high'] as num) : null);
     } catch (_) {
