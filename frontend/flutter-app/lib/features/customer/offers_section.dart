@@ -60,7 +60,7 @@ class _OffersSectionState extends State<OffersSection> {
     final yes = await confirmAction(
       context,
       title: tr('Book {name}?', {'name': offer.mechanic?.name ?? tr('this mechanic')}),
-      message: tr('You agree to {price}. The other offers will be closed.', {'price': rupees(offer.total)}),
+      message: tr('You agree to {price}. The mechanic can arrive in about {time}. The other offers will be closed.', {'price': rupees(offer.total), 'time': duration(offer.arrivalMinutes)}),
       action: tr('Book'),
     );
     if (yes) await _run(() => ApiClient.post('/bids/accept', {'bidId': offer.id, 'expectedTotal': offer.total.round()}));
@@ -97,11 +97,13 @@ class _OffersSectionState extends State<OffersSection> {
   Widget build(BuildContext context) {
     final offers = widget.offers.where((o) => o.isPending).toList()..sort(_compare);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(
-        offers.isEmpty ? tr('Waiting for offers…') : tr(offers.length == 1 ? '{n} mechanic sent an offer' : '{n} mechanics sent an offer', {'n': offers.length}),
-        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-      ),
-      const SizedBox(height: 10),
+      if (offers.isNotEmpty) ...[
+        Text(
+          tr(offers.length == 1 ? '{n} mechanic sent an offer' : '{n} mechanics sent an offer', {'n': offers.length}),
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 10),
+      ],
       if (offers.length > 1)
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -114,18 +116,24 @@ class _OffersSectionState extends State<OffersSection> {
           ]),
         ),
       if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: ErrorBanner(_error!)),
-      if (offers.isEmpty)
-        EmptyState(icon: Icons.hourglass_top_rounded, title: tr('No offers yet'), message: tr('Each mechanic can accept your price or send their own. You can raise your price at any time.')),
       for (final offer in offers)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: _OfferCard(
-            offer: offer,
-            request: widget.request,
-            busy: _busy,
-            onAccept: () => _accept(offer),
-            onDecline: () => _run(() => ApiClient.patch('/bids/${offer.id}/reject')),
-            onCounter: () => _counter(offer),
+        // The key keeps each card in place, so only a new offer slides in
+        TweenAnimationBuilder<double>(
+          key: ValueKey(offer.id),
+          tween: Tween(begin: 0, end: 1),
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 380),
+          curve: Curves.easeOutCubic,
+          builder: (context, t, child) => Opacity(opacity: t, child: Transform.translate(offset: Offset(0, 24 * (1 - t)), child: child)),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: _OfferCard(
+              offer: offer,
+              request: widget.request,
+              busy: _busy,
+              onAccept: () => _accept(offer),
+              onDecline: () => _run(() => ApiClient.patch('/bids/${offer.id}/reject')),
+              onCounter: () => _counter(offer),
+            ),
           ),
         ),
     ]);

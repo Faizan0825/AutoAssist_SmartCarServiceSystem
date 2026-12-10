@@ -10,6 +10,7 @@ import '../../core/network/socket_service.dart';
 import '../../core/widgets/common.dart';
 import '../shared/booking_panel.dart';
 import 'offers_section.dart';
+import 'searching_radar.dart';
 
 /// One request of a customer: waiting for offers, comparing them, then the booking.
 class RequestScreen extends StatefulWidget {
@@ -167,9 +168,7 @@ class _RequestScreenState extends State<RequestScreen> with LiveReload {
     final waiting = r.isOpen && !r.isExpired;
     final config = AppConfig.value!;
     if (waiting && _price.text.isEmpty && r.price != null) _price.text = '${r.price!.round()}';
-    return [
-      if (_notice != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: StatusBanner(icon: Icons.check_circle_outline_rounded, title: _notice!, message: '')),
-      AppCard(
+    final summary = AppCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             CircleAvatar(backgroundColor: AppColors.primarySoft, child: Icon(categoryIcon(r.category), color: AppColors.primary)),
@@ -194,30 +193,35 @@ class _RequestScreenState extends State<RequestScreen> with LiveReload {
           if (r.attachmentIds.isNotEmpty) ...[const SizedBox(height: 10), PhotoWrap(r.attachmentIds)],
           if (r.price != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text('${tr('Your price')}: ${rupees(r.price)}', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.primary))),
         ]),
-      ),
+      );
+    return [
+      if (_notice != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: StatusBanner(icon: Icons.check_circle_outline_rounded, title: _notice!, message: '')),
+      if (!waiting) summary,
       if (waiting) ...[
-        const SizedBox(height: 12),
+        SearchingRadar(
+          notified: r.mechanicsNotified,
+          offers: _offers.where((o) => o.isPending).length,
+          radiusKm: r.lat == null ? null : r.searchRadiusKm?.round(),
+          secondsLeft: seconds,
+          icon: categoryIcon(r.category),
+        ),
+        const SizedBox(height: 16),
+        OffersSection(request: r, offers: _offers, onChanged: reload),
+        const SizedBox(height: 16),
         AppCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Container(width: 10, height: 10, decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle)),
-              const SizedBox(width: 8),
-              Expanded(child: Text(tr('Open for offers'), style: const TextStyle(fontWeight: FontWeight.w800))),
-              if (seconds != null && seconds > 0)
-                Pill.warning('${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}'),
-            ]),
-            const SizedBox(height: 12),
             Row(children: [
               Expanded(
                 child: TextField(
                   controller: _price,
                   keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(labelText: tr('Your price'), prefixText: 'Rs. '),
                 ),
               ),
               const SizedBox(width: 8),
               OutlinedButton(
-                onPressed: () => _price.text = '${(int.tryParse(_price.text.trim()) ?? 0) + 500}',
+                onPressed: () => setState(() => _price.text = '${(int.tryParse(_price.text.trim()) ?? 0) + 500}'),
                 child: const Text('+500'),
               ),
             ]),
@@ -237,8 +241,8 @@ class _RequestScreenState extends State<RequestScreen> with LiveReload {
             ]),
           ]),
         ),
-        const SizedBox(height: 16),
-        OffersSection(request: r, offers: _offers, onChanged: reload),
+        const SizedBox(height: 12),
+        summary,
       ] else if (r.isOpen) ...[
         const SizedBox(height: 12),
         StatusBanner(icon: Icons.timer_off_rounded, title: tr('Time for offers is over'), message: tr('You can send the request again, with a new price if you like.'), warning: true),

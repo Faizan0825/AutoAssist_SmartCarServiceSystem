@@ -123,6 +123,7 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> with LiveReload {
   Offer? _offer;
   bool _partsIncluded = true;
   bool _editing = false;
+  bool _ownPrice = false;
   bool _busy = false;
   String? _error;
   String? _notice;
@@ -235,7 +236,11 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> with LiveReload {
                 const SizedBox(height: 10),
                 Text(r.description),
                 const SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 6, children: [carStartsPill(r.carStarts), if (r.canDrive == false) Pill.warning(tr('Cannot be driven'))]),
+                Wrap(spacing: 8, runSpacing: 6, children: [
+                  if (r.isEmergency) Pill.bad(tr('Emergency')) else if (r.isUrgent) Pill.bad(tr('Urgent')),
+                  carStartsPill(r.carStarts),
+                  if (r.canDrive == false) Pill.warning(tr('Cannot be driven')),
+                ]),
                 const SizedBox(height: 10),
                 Wrap(spacing: 14, runSpacing: 6, children: [
                   IconText(Icons.person_outline_rounded, r.customer?.name ?? tr('Customer')),
@@ -281,10 +286,22 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> with LiveReload {
                     const SizedBox(width: 10),
                     Expanded(child: field(_repair, tr('Repair takes (min)'), type: TextInputType.number, validator: _minutes(5))),
                   ]),
+                  // With a customer price the mechanic first chooses: take it, or name their own
                   if (r.price != null && !_editing) ...[
-                    FilledButton.icon(onPressed: _busy ? null : _acceptPrice, icon: const Icon(Icons.check_rounded), label: Text(tr('Accept {price}', {'price': rupees(r.price)}))),
-                    Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(tr('or send your own price'), textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSecondary))),
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _acceptPrice,
+                      icon: const Icon(Icons.check_rounded),
+                      label: Text(tr('Accept Customer Price · {price}', {'price': rupees(r.price)}), textAlign: TextAlign.center),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : () => setState(() => _ownPrice = !_ownPrice),
+                      icon: Icon(_ownPrice ? Icons.expand_less_rounded : Icons.edit_rounded),
+                      label: Text(tr('Offer My Price')),
+                    ),
+                    const SizedBox(height: 14),
                   ],
+                  if (_editing || _ownPrice || r.price == null) ...[
                   Row(children: [
                     Expanded(child: field(_labour, tr('Labour (Rs.)'), type: TextInputType.number, onChanged: (_) => setState(() {}), validator: _money(required: true))),
                     const SizedBox(width: 8),
@@ -308,6 +325,7 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> with LiveReload {
                     child: Text(_busy ? tr('Sending…') : _total > 0 ? tr('Send offer of {price}', {'price': rupees(_total)}) : tr('Send offer')),
                   ),
                   if (_editing) TextButton(onPressed: () => setState(() => _editing = false), child: Text(tr('Go back'))),
+                  ],
                 ]),
               ),
           ],

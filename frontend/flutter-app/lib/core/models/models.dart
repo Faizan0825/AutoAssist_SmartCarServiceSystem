@@ -175,6 +175,9 @@ class RepairRequest {
   final Payment? payment;
   final Json? review;
   final int eligibleMechanics;
+  final int mechanicsNotified;
+  final num? searchRadiusKm;
+  final bool isUrgent;
 
   RepairRequest.fromJson(Json json)
       : raw = json,
@@ -224,7 +227,10 @@ class RepairRequest {
             _object(json['assignedMechanicId']) == null ? null : AppUser.fromJson(_object(json['assignedMechanicId'])!),
         payment = _object(json['payment']) == null ? null : Payment.fromJson(_object(json['payment'])!),
         review = _object(json['review']),
-        eligibleMechanics = _num(json['eligibleMechanicsCount']).toInt();
+        eligibleMechanics = _num(json['eligibleMechanicsCount']).toInt(),
+        mechanicsNotified = _num(json['mechanicsNotified']).toInt(),
+        searchRadiusKm = json['maxRadiusKm'],
+        isUrgent = json['urgency'] == 'URGENT';
 
   static const workStatuses = ['ASSIGNED', 'CONFIRMED', 'EN_ROUTE', 'ARRIVED', 'INSPECTION', 'IN_PROGRESS'];
   static const steps = ['ASSIGNED', 'CONFIRMED', 'EN_ROUTE', 'ARRIVED', 'INSPECTION', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'];
