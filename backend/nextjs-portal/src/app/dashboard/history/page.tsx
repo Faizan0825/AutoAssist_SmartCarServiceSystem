@@ -2,14 +2,14 @@
 
 import React, { useEffect, useState } from 'react';
 import { History, Wrench, TrendingUp, TrendingDown, Minus, Car } from 'lucide-react';
-
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+import { fetchFromApi } from '@/lib/api';
+import { rupees } from '@/lib/bidding';
 
 interface RepairRecord {
   _id: string;
   serviceCategory: string;
   description: string;
-  partsUsed?: string[];
+  partsUsed?: { name: string; cost: number }[];
   laborCost: number;
   totalCost: number;
   serviceDate: string;
@@ -22,14 +22,14 @@ interface RepairRecord {
 export default function HistoryPage() {
   const [records, setRecords] = useState<RepairRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const token = typeof window !== 'undefined' ? localStorage.getItem('autoassist_token') : '';
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    fetch(`${API}/repair-history`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(r => r.json())
-      .then(d => { setRecords(d.data || []); setLoading(false); })
-      .catch(() => setLoading(false));
-  }, [token]);
+    fetchFromApi<RepairRecord[]>('/repair-history')
+      .then(setRecords)
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, []);
 
   const totalSpent = records.reduce((s, r) => s + (r.totalCost || 0), 0);
 
@@ -49,17 +49,19 @@ export default function HistoryPage() {
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4">
             <p className="text-xs text-slate-500 uppercase tracking-wide">Total Spent</p>
-            <p className="text-2xl font-bold text-slate-800 mt-1">${totalSpent.toLocaleString()}</p>
+            <p className="text-2xl font-bold text-slate-800 mt-1">{rupees(totalSpent)}</p>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4">
             <p className="text-xs text-slate-500 uppercase tracking-wide">Avg Cost</p>
-            <p className="text-2xl font-bold text-slate-800 mt-1">${Math.round(totalSpent / records.length).toLocaleString()}</p>
+            <p className="text-2xl font-bold text-slate-800 mt-1">{rupees(Math.round(totalSpent / records.length))}</p>
           </div>
         </div>
       )}
 
       {loading ? (
         <div className="space-y-3">{[1,2,3].map(i => <div key={i} className="h-28 bg-slate-100 rounded-xl animate-pulse" />)}</div>
+      ) : error ? (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>
       ) : records.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-xl border border-dashed border-slate-300">
           <History className="w-12 h-12 text-slate-300 mx-auto mb-3" />
@@ -88,7 +90,7 @@ export default function HistoryPage() {
                     {r.partsUsed && r.partsUsed.length > 0 && (
                       <div className="flex flex-wrap gap-1.5 mb-2">
                         {r.partsUsed.map((p, i) => (
-                          <span key={i} className="text-xs px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full">{p}</span>
+                          <span key={i} className="text-xs px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full">{p.name} · {rupees(p.cost)}</span>
                         ))}
                       </div>
                     )}
@@ -100,25 +102,25 @@ export default function HistoryPage() {
                 </div>
 
                 <div className="text-right flex-shrink-0">
-                  <p className="text-lg font-bold text-slate-800">${r.totalCost}</p>
-                  <p className="text-xs text-slate-400">Labour: ${r.laborCost}</p>
+                  <p className="text-lg font-bold text-slate-800">{rupees(r.totalCost)}</p>
+                  <p className="text-xs text-slate-400">Labour: {rupees(r.laborCost)}</p>
 
                   {/* Market comparison */}
                   {r.marketAvg !== null && r.marketAvg !== undefined && (
                     <div className="mt-2">
                       {r.vsMarket === 'above' && (
                         <div className="flex items-center gap-1 text-xs text-orange-600 bg-orange-50 rounded-lg px-2 py-1">
-                          <TrendingUp className="w-3 h-3" /> Above market avg (${r.marketAvg})
+                          <TrendingUp className="w-3 h-3" /> Above market avg ({rupees(r.marketAvg)})
                         </div>
                       )}
                       {r.vsMarket === 'below' && (
                         <div className="flex items-center gap-1 text-xs text-green-600 bg-green-50 rounded-lg px-2 py-1">
-                          <TrendingDown className="w-3 h-3" /> Below market avg (${r.marketAvg})
+                          <TrendingDown className="w-3 h-3" /> Below market avg ({rupees(r.marketAvg)})
                         </div>
                       )}
                       {r.vsMarket === 'normal' && (
                         <div className="flex items-center gap-1 text-xs text-slate-500 bg-slate-50 rounded-lg px-2 py-1">
-                          <Minus className="w-3 h-3" /> Near market avg (${r.marketAvg})
+                          <Minus className="w-3 h-3" /> Near market avg ({rupees(r.marketAvg)})
                         </div>
                       )}
                     </div>
