@@ -252,7 +252,7 @@ export class AdminController {
     const text = query(req, 'q');
     if (text.length < 2) return ApiResponse.success(res, 'Results', []);
     const allow = (permission: Permission) => can(req.user, permission);
-    const roles = [allow('customers.read') && 'CUSTOMER', allow('mechanics.read') && 'MECHANIC'].filter(Boolean);
+    const roles = [allow('customers.read') && 'CUSTOMER', allow('mechanics.read') && 'MECHANIC'].filter(Boolean) as ('CUSTOMER' | 'MECHANIC')[];
     const [people, requests, payments, tickets] = await Promise.all([
       roles.length
         ? UserModel.find({

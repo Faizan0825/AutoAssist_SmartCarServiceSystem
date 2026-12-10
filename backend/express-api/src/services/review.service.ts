@@ -9,7 +9,7 @@ export async function refreshRating(mechanicId: unknown): Promise<void> {
     { $group: { _id: null, average: { $avg: '$rating' }, count: { $sum: 1 } } },
   ]);
   await UserModel.updateOne(
-    { _id: mechanicId },
+    { _id: String(mechanicId) },
     { avgRating: stats ? Math.round(stats.average * 10) / 10 : 0, totalReviews: stats?.count || 0 }
   );
 }

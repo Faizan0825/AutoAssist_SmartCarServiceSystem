@@ -5,6 +5,9 @@ import { prepareCatalog } from '../services/catalog.service.js';
 import { logger } from '../utils/logger.js';
 import { ENV } from './environment.js';
 
+// Several updates are pipelines (an array of stages), so that they read and change a record in one step
+mongoose.set('updatePipeline', true);
+
 // Node can't resolve mongodb+srv addresses with some Windows DNS settings
 if (ENV.MONGODB_URI.startsWith('mongodb+srv:') && process.platform === 'win32') {
   dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);

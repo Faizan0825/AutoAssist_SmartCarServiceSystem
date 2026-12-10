@@ -54,7 +54,7 @@ function priced(input: z.infer<typeof offerFields>, request: IServiceRequest) {
 }
 
 const OPEN_FILTER = () => ({
-  status: { $in: ['OPEN', 'BIDDING'] },
+  status: { $in: ['OPEN', 'BIDDING'] as const },
   $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
 });
 

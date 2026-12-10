@@ -105,7 +105,7 @@ export class DiagnosisController {
 
   static async updateRule(req: AuthenticatedRequest, res: Response) {
     try {
-      const rule = await DiagnosisRuleModel.findByIdAndUpdate(req.params.id, req.body, { new: true });
+      const rule = await DiagnosisRuleModel.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
       if (!rule) return ApiResponse.error(res, 'Rule not found', 404);
       return ApiResponse.success(res, 'Rule updated', rule);
     } catch (error: any) {

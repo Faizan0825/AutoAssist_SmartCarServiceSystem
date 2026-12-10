@@ -59,7 +59,7 @@ const countIf = (field: string, value: string) => ({ $sum: { $cond: [{ $eq: [fie
 /** Numbers for the first page. "Now" figures ignore the period; everything else counts inside it. */
 export async function overview(range: Range, withFinance: boolean) {
   const during = { createdAt: { $gte: range.from, $lte: range.to } };
-  const people = { accountStatus: { $ne: 'DELETED' } };
+  const people = { accountStatus: { $ne: 'DELETED' as const } };
   const [
     customers, mechanics, verifiedMechanics, pendingMechanics, onlineMechanics, openRequests, ongoingJobs, disputedJobs,
     openTickets, requests, bids, bookings, completedJobs, cancelledJobs, expiredRequests,

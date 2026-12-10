@@ -53,7 +53,7 @@ const NEXT: Record<'SELLER' | 'BUYER', Partial<Record<OrderStatus, OrderStatus[]
 const escaped = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
 const has = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
-const openOrderFor = (partId: unknown) =>
+const openOrderFor = (partId: mongoose.Types.ObjectId) =>
   PartOrderModel.exists({ partId, status: { $in: OPEN_ORDER_STATUSES.filter((s) => s !== 'REQUESTED') } });
 
 /** Phone numbers are shared only once the seller has accepted. */

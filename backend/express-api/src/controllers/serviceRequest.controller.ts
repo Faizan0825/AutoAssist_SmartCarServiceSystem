@@ -87,7 +87,7 @@ async function resolveVehicle(userId: string, vehicleId?: string, input?: unknow
   const existing = await VehicleModel.findOne({ userId, licensePlate: data.licensePlate, isDeleted: { $ne: true } });
   if (existing) return existing;
   const isFirst = !(await VehicleModel.exists({ userId, isDeleted: { $ne: true } }));
-  return VehicleModel.create({ ...data, userId, isDefault: isFirst });
+  return VehicleModel.create({ ...data, photoId: data.photoId ?? undefined, userId, isDefault: isFirst });
 }
 
 async function deadline(minutes?: number): Promise<Date> {

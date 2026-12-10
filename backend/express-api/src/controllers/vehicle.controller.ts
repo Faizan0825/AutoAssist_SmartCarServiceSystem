@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Response } from 'express';
 import { AuthenticatedRequest, can } from '../middlewares/auth.middleware.js';
 import { ServiceRequestModel } from '../models/serviceRequest.model.js';
@@ -14,14 +15,14 @@ async function ownVehicle(req: AuthenticatedRequest) {
   return vehicle;
 }
 
-async function assertPlateFree(userId: string, licensePlate?: string, exceptId?: unknown) {
+async function assertPlateFree(userId: string, licensePlate?: string, exceptId?: mongoose.Types.ObjectId | string) {
   if (!licensePlate) return;
   if (await VehicleModel.exists({ userId, licensePlate, _id: { $ne: exceptId }, ...present })) {
     throw new HttpError(409, 'A car with this registration number is already in your garage');
   }
 }
 
-const makeDefault = (userId: string, vehicleId: unknown) =>
+const makeDefault = (userId: string, vehicleId: mongoose.Types.ObjectId | string) =>
   Promise.all([
     VehicleModel.updateMany({ userId, _id: { $ne: vehicleId }, isDefault: true }, { isDefault: false }),
     VehicleModel.updateOne({ _id: vehicleId }, { isDefault: true }),
