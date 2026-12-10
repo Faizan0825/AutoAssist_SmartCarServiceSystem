@@ -80,6 +80,7 @@ export default function MarketplacePage() {
                 </h1>
                 <p className="text-slate-400 mt-1 text-sm">Browse quality parts from verified sellers</p>
               </div>
+              <Link href="/marketplace/orders" className="ml-auto text-sm text-slate-300 hover:text-white underline">My orders</Link>
               <Link href="/marketplace/new"
                 className="px-5 py-2.5 bg-emerald-500 text-slate-950 rounded-lg font-bold text-sm hover:bg-emerald-400 transition">
                 + Sell Spare Part

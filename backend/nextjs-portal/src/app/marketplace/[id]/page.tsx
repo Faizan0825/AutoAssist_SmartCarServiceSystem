@@ -78,7 +78,6 @@ export default function PartDetailPage() {
       if (!res.ok) throw new Error(data.message || 'Purchase failed');
       setOrderSuccess(data.data);
       setShowBuyForm(false);
-      setPart((p: any) => ({ ...p, isAvailable: false }));
     } catch (err: any) {
       alert(err.message);
     } finally {
@@ -129,7 +128,7 @@ export default function PartDetailPage() {
             <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-800 flex items-center gap-2">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <div>
-                <strong>Order Confirmed!</strong> Payment: {orderSuccess.paymentMethod?.replace(/_/g, ' ')} · Delivery to: {orderSuccess.deliveryAddress}
+                <strong>Request sent.</strong> The seller accepts or declines it. <Link href="/marketplace/orders" className="underline font-medium">See your orders</Link>
               </div>
             </div>
           )}
@@ -143,7 +142,7 @@ export default function PartDetailPage() {
                     {part.condition}
                   </span>
                   {!part.isAvailable && (
-                    <span className="text-xs px-2.5 py-0.5 rounded bg-red-100 text-red-700 font-bold">SOLD</span>
+                    <span className="text-xs px-2.5 py-0.5 rounded bg-red-100 text-red-700 font-bold">NOT AVAILABLE</span>
                   )}
                   {part.viewCount !== undefined && (
                     <span className="text-xs text-slate-400 flex items-center gap-1 ml-auto">
@@ -190,7 +189,7 @@ export default function PartDetailPage() {
               )}
             </div>
 
-            {/* Buy Now button */}
+            {/* Ask to buy button */}
             {part.isAvailable && !isOwner && (
               <div className="mt-6 pt-5 border-t border-slate-100">
                 {!showBuyForm ? (
@@ -198,11 +197,11 @@ export default function PartDetailPage() {
                     onClick={() => (token ? setShowBuyForm(true) : router.push('/signin'))}
                     className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition"
                   >
-                    <ShoppingCart className="w-4 h-4" /> Buy Now — Rs. {Number(part.price).toLocaleString()}
+                    <ShoppingCart className="w-4 h-4" /> Ask to buy — Rs. {Number(part.price).toLocaleString()}
                   </button>
                 ) : (
                   <form onSubmit={handlePurchase} className="space-y-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                    <h4 className="font-semibold text-slate-800 text-sm">Complete Spare Part Purchase</h4>
+                    <h4 className="font-semibold text-slate-800 text-sm">Send a purchase request</h4>
                     <div>
                       <label className="text-xs font-medium text-slate-600 block mb-1">Delivery Address *</label>
                       <input
@@ -232,16 +231,13 @@ export default function PartDetailPage() {
                           className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
                         >
                           <option value="CASH_ON_DELIVERY">Cash on Delivery</option>
-                          <option value="JAZZCASH">JazzCash</option>
-                          <option value="EASYPAISA">Easypaisa</option>
-                          <option value="CARD">Debit / Credit Card</option>
                         </select>
                       </div>
                     </div>
                     <div className="flex justify-end gap-2">
                       <button type="button" onClick={() => setShowBuyForm(false)} className="px-4 py-2 text-xs text-slate-600">Cancel</button>
                       <button type="submit" disabled={purchasing} className="px-5 py-2 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 disabled:opacity-60">
-                        {purchasing ? 'Confirming…' : 'Confirm Purchase'}
+                        {purchasing ? 'Sending…' : 'Send request'}
                       </button>
                     </div>
                   </form>
