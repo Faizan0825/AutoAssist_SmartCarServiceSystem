@@ -8,6 +8,8 @@ export interface IRepairHistory extends Document {
   mechanicId?: mongoose.Types.ObjectId;
   serviceCategory: string;
   description: string;
+  /** What the mechanic found, written when the job was finished. */
+  confirmedFault?: string;
   partsUsed: Array<{ name: string; cost: number }>;
   laborCost: number;
   totalCost: number;
@@ -26,6 +28,7 @@ const RepairHistorySchema = new Schema<IRepairHistory>(
     mechanicId: { type: Schema.Types.ObjectId, ref: 'User' },
     serviceCategory: { type: String, required: true, trim: true },
     description: { type: String, required: true, trim: true },
+    confirmedFault: { type: String, trim: true },
     partsUsed: [
       {
         name: { type: String, required: true },

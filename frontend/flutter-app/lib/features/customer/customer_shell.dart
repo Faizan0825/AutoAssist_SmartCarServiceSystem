@@ -16,6 +16,7 @@ import '../chat/chat_screen.dart';
 import 'diagnosis_screen.dart';
 import 'garage_screen.dart';
 import 'new_request_screen.dart';
+import 'repair_history_screen.dart';
 import 'request_screen.dart';
 
 /// Where a notification leads for a customer.
@@ -210,6 +211,21 @@ class _CustomerHomeState extends State<CustomerHome> with LiveReload {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(tr('Check my car'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                     Text(tr('Find the likely problem before you book'), style: const TextStyle(color: AppColors.textSecondary)),
+                  ]),
+                ),
+                const Icon(Icons.chevron_right_rounded),
+              ]),
+            ),
+            const SizedBox(height: 10),
+            AppCard(
+              onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RepairHistoryScreen())),
+              child: Row(children: [
+                const CircleAvatar(backgroundColor: AppColors.primarySoft, child: Icon(Icons.history_rounded, color: AppColors.primary)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(tr('Repair history'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    Text(tr('Past repairs and what they cost'), style: const TextStyle(color: AppColors.textSecondary)),
                   ]),
                 ),
                 const Icon(Icons.chevron_right_rounded),

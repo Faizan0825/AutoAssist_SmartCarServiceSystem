@@ -159,14 +159,14 @@ async function checkStartCode(requestId: string, mechanicId: string, code?: stri
 }
 
 /** Moves a job to its next step. Steps can't be skipped, and the price can't be changed here. */
-export async function advanceJob(mechanicId: string, requestId: string, next: Status, startCode?: string) {
+export async function advanceJob(mechanicId: string, requestId: string, next: Status, startCode?: string, confirmedFault?: string) {
   const current = await ServiceRequestModel.findOne({ _id: requestId, assignedMechanicId: mechanicId });
   if (!current) throw new HttpError(404, 'Job not found');
   if (!NEXT_STEPS[current.status]?.includes(next)) {
     throw new HttpError(409, 'This step is not possible now. Please refresh the job.');
   }
   if (next === 'INSPECTION') await checkStartCode(requestId, mechanicId, startCode);
-  if (next === 'COMPLETED') return completeJob(mechanicId, current);
+  if (next === 'COMPLETED') return completeJob(mechanicId, current, confirmedFault);
 
   const request = await ServiceRequestModel.findOneAndUpdate(
     { _id: requestId, assignedMechanicId: mechanicId, status: current.status },
@@ -185,7 +185,7 @@ export async function advanceJob(mechanicId: string, requestId: string, next: St
   return request;
 }
 
-async function completeJob(mechanicId: string, current: IServiceRequest) {
+async function completeJob(mechanicId: string, current: IServiceRequest, confirmedFault?: string) {
   if (current.priceRevisions.some((revision) => revision.status === 'PENDING')) {
     throw new HttpError(409, 'The customer has not answered your extra cost yet');
   }
@@ -256,6 +256,7 @@ async function completeJob(mechanicId: string, current: IServiceRequest) {
           mechanicId,
           serviceCategory: done.serviceCategory,
           description: done.description,
+          confirmedFault,
           partsUsed: parts ? [{ name: 'Parts', cost: parts }] : [],
           laborCost: agreed - parts,
           totalCost: agreed,

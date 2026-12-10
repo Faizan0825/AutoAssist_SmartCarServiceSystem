@@ -115,6 +115,13 @@ class _BookingPanelState extends State<BookingPanel> {
   Future<void> _move(String next, {String? startCode}) =>
       _run(() => ApiClient.patch('/requests/${r.id}/status', {'status': next, if (startCode != null) 'startCode': startCode}));
 
+  /// The mechanic writes down the fault that was really found; it stays in the car's repair history.
+  Future<void> _finish() async {
+    final fault = await askText(context, title: tr('The repair is done'), label: tr('What was the fault and what did you do?'), action: tr('Finish the job'));
+    if (fault == null) return;
+    await _run(() => ApiClient.patch('/requests/${r.id}/status', {'status': 'COMPLETED', 'confirmedFault': fault}));
+  }
+
   Future<void> _addPhotos(String kind) async {
     final photos = await pickPhotos(context);
     if (photos.isEmpty) return;
@@ -356,7 +363,7 @@ class _BookingPanelState extends State<BookingPanel> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: FilledButton(
-                  onPressed: _busy || (next == 'COMPLETED' && pending != null) ? null : () => _move(next),
+                  onPressed: _busy || (next == 'COMPLETED' && pending != null) ? null : () => next == 'COMPLETED' ? _finish() : _move(next),
                   child: Text(tr(label)),
                 ),
               ),

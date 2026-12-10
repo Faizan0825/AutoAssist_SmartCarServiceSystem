@@ -13,6 +13,7 @@ interface RepairRecord {
   laborCost: number;
   totalCost: number;
   serviceDate: string;
+  confirmedFault?: string;
   marketAvg?: number | null;
   vsMarket?: 'above' | 'below' | 'normal';
   vehicleId?: { make: string; model: string; year: number; licensePlate: string };
@@ -87,6 +88,7 @@ export default function HistoryPage() {
                       )}
                     </div>
                     <p className="text-sm text-slate-600 line-clamp-2 mb-2">{r.description}</p>
+                    {r.confirmedFault && <p className="text-sm text-slate-700 mt-1">Fault found: {r.confirmedFault}</p>}
                     {r.partsUsed && r.partsUsed.length > 0 && (
                       <div className="flex flex-wrap gap-1.5 mb-2">
                         {r.partsUsed.map((p, i) => (

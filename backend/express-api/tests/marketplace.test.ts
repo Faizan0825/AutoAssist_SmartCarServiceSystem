@@ -403,7 +403,7 @@ describe('AutoAssist marketplace', () => {
 
   it('18–19. the repair is finished and both sides confirm the cash; the invoice adds up', async () => {
     const path = `/requests/${requestId}`;
-    const done = await Promise.all([1, 2, 3].map(() => tariq.call('PATCH', `${path}/status`, { status: 'COMPLETED', finalCost: 99999 })));
+    const done = await Promise.all([1, 2, 3].map(() => tariq.call('PATCH', `${path}/status`, { status: 'COMPLETED', finalCost: 99999, confirmedFault: 'Front pads were worn out' })));
     assert.equal(done.filter((reply) => reply.status === 200).length, 1);
     assert.equal(await models.PaymentModel.countDocuments({ requestId }), 1);
 
@@ -430,7 +430,10 @@ describe('AutoAssist marketplace', () => {
     const earnings = await tariq.ok('GET', '/payments/earnings');
     assert.deepEqual(earnings.today, { jobs: 1, gross: agreed, commission: confirmed.commission, net: agreed - confirmed.commission });
     assert.equal((await models.UserModel.findById(tariq.id)).activeJobs, 0);
-    assert.equal((await ali.ok('GET', '/repair-history')).length, 1);
+    const [record] = await ali.ok('GET', '/repair-history');
+    assert.equal(record.confirmedFault, 'Front pads were worn out');
+    assert.equal(record.totalCost, agreed);
+    assert.equal((await sara.ok('GET', '/repair-history')).length, 0);
   });
 
   it('20. only the customer of a finished job can review, once, and the rating is calculated', async () => {

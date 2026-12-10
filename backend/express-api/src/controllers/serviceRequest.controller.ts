@@ -389,7 +389,7 @@ export class ServiceRequestController {
   }
 
   static async updateRequestStatus(req: AuthenticatedRequest, res: Response) {
-    await booking.advanceJob(req.user!.id, req.params.id, req.body.status, req.body.startCode);
+    await booking.advanceJob(req.user!.id, req.params.id, req.body.status, req.body.startCode, req.body.confirmedFault);
     return ApiResponse.success(res, 'Job updated', presentRequest((await load(req.params.id))!, req.user!));
   }
 

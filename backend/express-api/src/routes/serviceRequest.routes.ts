@@ -41,6 +41,7 @@ router.patch(
     z.object({
       status: z.enum(['CONFIRMED', 'EN_ROUTE', 'ARRIVED', 'INSPECTION', 'IN_PROGRESS', 'COMPLETED']),
       startCode: z.string().max(10).optional(),
+      confirmedFault: z.string().trim().max(500).optional(),
     })
   ),
   route(C.updateRequestStatus)
