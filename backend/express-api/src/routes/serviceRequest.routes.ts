@@ -27,6 +27,7 @@ router.post('/', customer, validate(createRequestSchema), route(C.createRequest)
 router.patch('/:id', customer, validate(editRequestSchema), route(C.editRequest));
 router.patch('/:id/offer', customer, validate(offerSchema), route(C.updateOffer));
 router.post('/:id/repost', customer, validate(offerSchema), route(C.repost));
+router.post('/:id/decline', mechanic, route(C.declineRequest));
 router.patch(
   '/:id/cancel',
   validate(z.object({ reason: z.string().trim().min(3, 'Please give a reason').max(500).optional() })),

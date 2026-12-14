@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { AssistantWidget } from '@/components/AssistantWidget';
+import { LANGUAGE_BOOT_SCRIPT, LanguageProvider } from '@/lib/i18n';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -12,9 +14,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="scroll-smooth">
+    <html lang="en" className="scroll-smooth" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: LANGUAGE_BOOT_SCRIPT }} />
+      </head>
       <body className="antialiased bg-slate-50 text-slate-900 min-h-screen">
-        {children}
+        <LanguageProvider>
+          {children}
+          <AssistantWidget />
+        </LanguageProvider>
       </body>
     </html>
   );

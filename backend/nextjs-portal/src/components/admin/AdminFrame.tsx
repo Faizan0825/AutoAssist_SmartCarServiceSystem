@@ -7,6 +7,7 @@ import {
   Bell, ClipboardList, FileClock, Grid2x2, LayoutDashboard, LifeBuoy, LogOut, MapPin, MapPinned, Menu, PanelLeft, Search, Settings, Star, UserCog, Users,
   Wallet, Wrench,
 } from 'lucide-react';
+import { LanguageSwitcher } from '@/lib/i18n';
 import { AdminContext, AdminMe, ROLE_NAMES } from '@/lib/admin';
 import { ensureFreshSession, fetchFromApi } from '@/lib/api';
 import { connectSocket } from '@/lib/bidding';
@@ -67,7 +68,7 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
     <AdminContext.Provider value={me}>
       <div className="flex min-h-screen bg-slate-100">
         {open && <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="fixed inset-0 z-30 bg-slate-900/50 lg:hidden" />}
-        <aside className={`fixed lg:sticky top-0 h-screen z-40 bg-slate-900 text-slate-300 flex flex-col transition-all ${narrow ? 'lg:w-16' : 'lg:w-60'} w-60 ${open ? '' : '-translate-x-full lg:translate-x-0'}`}>
+        <aside className={`fixed lg:sticky top-0 start-0 h-screen z-40 bg-slate-900 text-slate-300 flex flex-col transition-all ${narrow ? 'lg:w-16' : 'lg:w-60'} w-60 ${open ? '' : '-translate-x-full rtl:translate-x-full lg:translate-x-0 lg:rtl:translate-x-0'}`}>
           <p className="h-14 px-5 flex items-center gap-2 font-extrabold text-white"><Wrench className="w-5 h-5 text-emerald-400 shrink-0" /><span className={narrow ? 'lg:sr-only' : ''}>AutoAssist</span></p>
           <nav className="flex-1 overflow-y-auto px-2 space-y-0.5">
             {items.map(([label, href, Icon]) => {
@@ -95,9 +96,10 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
           <header className="sticky top-0 z-20 h-14 bg-white border-b border-slate-200 px-4 flex items-center gap-3">
             <button type="button" onClick={() => setOpen(true)} aria-label="Open menu" className="lg:hidden p-1"><Menu className="w-5 h-5" /></button>
             <GlobalSearch />
-            <span className="ml-auto" />
+            <span className="ms-auto" />
+            <LanguageSwitcher />
             <Waiting me={me} />
-            <span className="hidden sm:block text-right text-sm leading-tight">
+            <span className="hidden sm:block text-end text-sm leading-tight">
               <span className="block font-semibold text-slate-900">{me.user.name}</span>
               <span className="block text-xs text-slate-500">{ROLE_NAMES[me.adminRole]}</span>
             </span>
@@ -183,10 +185,10 @@ function Waiting({ me }: { me: AdminMe }) {
     <div className="relative">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Notifications, ${total} open`} className="relative p-2 text-slate-600">
         <Bell className="w-5 h-5" />
-        {total > 0 && <span className="absolute top-0 right-0 min-w-[18px] h-[18px] rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">{total}</span>}
+        {total > 0 && <span className="absolute top-0 end-0 min-w-[18px] h-[18px] rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">{total}</span>}
       </button>
       {open && (
-        <div className="absolute right-0 mt-1 w-64 bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden text-sm">
+        <div className="absolute end-0 mt-1 w-64 bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden text-sm">
           {items.length === 0 && <p className="p-3 text-slate-500">Nothing is waiting</p>}
           {items.map(([count, label, href]) => <Link key={href} href={href} onClick={() => setOpen(false)} className="block px-3 py-2.5 hover:bg-slate-50"><strong>{count}</strong> {label}</Link>)}
         </div>

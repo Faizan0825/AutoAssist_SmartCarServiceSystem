@@ -19,7 +19,7 @@ permission. Staff may read marketplace routes only with `requests.read`.
 | POST `/change-password`, `/verification-code`, `/verify` | user | Password and contact checks |
 | GET, PATCH `/profile` | user | Own profile |
 | PATCH `/availability` | M | Online or offline, with position |
-| POST `/mechanic-verification` | M | Apply with identity documents |
+| POST `/mechanic-verification` | M | Apply with identity documents: `CNIC_FRONT`, `CNIC_BACK`, `CNIC_SELFIE` (in front of the workshop, holding the CNIC) and at least one `WORKSHOP_PHOTO` are required; `CERTIFICATE` optional |
 | POST, DELETE `/deletion` | user | Ask to delete the account, or withdraw |
 | PUT, DELETE `/blocks/:userId` | user | Block or unblock |
 | POST `/fcm-token` | user | Register a phone for push messages |
@@ -38,6 +38,7 @@ permission. Staff may read marketplace routes only with `requests.read`.
 | PATCH `/:id/offer` | C | New price, more time, or reopen |
 | POST `/:id/repost` | C | Send a cancelled or expired request again |
 | PATCH `/:id/cancel` | C, M | Cancel with a reason |
+| POST `/:id/decline` | M | Not interested: the open request leaves this mechanic's list only (withdraw a live offer first) |
 | PATCH `/:id/status` | M | `CONFIRMED` → `EN_ROUTE` → `ARRIVED` → `INSPECTION` (needs `startCode`) → `IN_PROGRESS` → `COMPLETED` (`confirmedFault`) |
 | PATCH `/:id/location` | M | Position while on the way |
 | POST `/:id/photos` | M | Before and after photos |
@@ -94,6 +95,7 @@ permission. Staff may read marketplace routes only with `requests.read`.
 | GET `/reviews/mechanic/:id`; POST `/reviews`, `/reviews/:id/report` | public / user | Reviews |
 | GET `/notifications`, `/unread-count`; PATCH `/read-all`, `/:id/read` | user | Notifications |
 | POST `/complaints`, GET `/complaints/my` | user | Support |
+| POST `/assistant` `{ messages: [{ role, content }], page? }` | C, M | AI assistant; answers in English, Urdu or Roman Urdu and looks up only the caller's own requests and verification. 503 until `ANTHROPIC_API_KEY` is set |
 | `/services` | user | Older workshop bookings, kept for compatibility |
 | `/admin/*` | S | Portal: overview, people, verification, requests, payments, tickets, reviews, categories, areas, settings, staff, audit log, export |
 
@@ -101,4 +103,5 @@ permission. Staff may read marketplace routes only with `requests.read`.
 
 Connect with `auth: { token }`. Events only say *what* changed; load the details through the API:
 `new_bidding_request`, `request_updated`, `bid_received`, `bid_updated`, `bid_accepted`, `new_message`,
-`messages_read`, `mechanic_location`, `notification`.
+`messages_read`, `mechanic_location`, `notification`, `verification_updated` (staff and the mechanic concerned).
+Staff also receive `request_updated` the moment a request is created.

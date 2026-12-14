@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate, limitStaff, refuseDuringMaintenance } from '../middlewares/auth.middleware.js';
 import adminRoutes from './admin.routes.js';
+import assistantRoutes from './assistant.routes.js';
 import authRoutes from './auth.routes.js';
 import bidRoutes from './bid.routes.js';
 import chatRoutes from './chat.routes.js';
@@ -39,6 +40,7 @@ apiRouter.use('/bids', marketplace, bidRoutes);
 apiRouter.use('/vehicles', marketplace, vehicleRoutes);
 apiRouter.use('/services', marketplace, serviceRoutes);
 apiRouter.use('/repair-history', marketplace, repairHistoryRoutes);
+apiRouter.use('/assistant', authenticate, refuseDuringMaintenance, assistantRoutes);
 apiRouter.use('/chat', authenticate, refuseDuringMaintenance, chatRoutes);
 // Payments stay possible during maintenance: the repair has already been done
 apiRouter.use('/payments', authenticate, paymentRoutes);

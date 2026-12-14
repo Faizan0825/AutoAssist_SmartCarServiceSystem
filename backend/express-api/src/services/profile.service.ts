@@ -67,8 +67,8 @@ export const verificationSchema = z
     certificateNumber: z.string().trim().max(60).optional(),
     avatarId: objectId,
     documents: z
-      .array(z.object({ kind: z.enum(['CNIC_FRONT', 'CNIC_BACK', 'CERTIFICATE', 'OTHER']), fileId: objectId }))
-      .max(8),
+      .array(z.object({ kind: z.enum(['CNIC_FRONT', 'CNIC_BACK', 'WORKSHOP_PHOTO', 'CNIC_SELFIE', 'CERTIFICATE', 'OTHER']), fileId: objectId }))
+      .max(12),
   })
   .superRefine((data, ctx) => {
     if (data.workMode !== 'MOBILE' && !data.workshopName) {
@@ -78,6 +78,12 @@ export const verificationSchema = z
       if (!data.documents.some((d) => d.kind === kind)) {
         ctx.addIssue({ code: 'custom', message: `Add a photo of the ${label} of your CNIC` });
       }
+    }
+    if (!data.documents.some((d) => d.kind === 'WORKSHOP_PHOTO')) {
+      ctx.addIssue({ code: 'custom', message: 'Add at least one photo of your workshop' });
+    }
+    if (!data.documents.some((d) => d.kind === 'CNIC_SELFIE')) {
+      ctx.addIssue({ code: 'custom', message: 'Add a photo of yourself in front of your workshop, holding your CNIC' });
     }
   });
 

@@ -94,6 +94,8 @@ export interface IServiceRequest extends Document {
   cancelReason?: string;
   cancelledBy?: mongoose.Types.ObjectId;
   assignedMechanicId?: mongoose.Types.ObjectId;
+  /** Mechanics who said they are not interested; the request is no longer listed for them. */
+  declinedByMechanicIds?: mongoose.Types.ObjectId[];
   scheduledDate?: Date;
   estimatedCost?: number;
   finalCost?: number;
@@ -192,6 +194,7 @@ const ServiceRequestSchema = new Schema<IServiceRequest>(
     cancelReason: { type: String, trim: true, maxlength: 500 },
     cancelledBy: { type: Schema.Types.ObjectId, ref: 'User' },
     assignedMechanicId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+    declinedByMechanicIds: { type: [Schema.Types.ObjectId], default: undefined, select: false },
     scheduledDate: { type: Date },
     estimatedCost: { type: Number },
     finalCost: { type: Number },

@@ -88,6 +88,26 @@ export default function DashboardLayout({
     return () => clearInterval(timer);
   }, []);
 
+  // Every tab shares one sign-in. When another tab signs in as somebody else (or signs out),
+  // reload so this tab does not send the other account's token from a page that account may not use.
+  useEffect(() => {
+    const who = (raw: string | null) => {
+      try {
+        const u = JSON.parse(raw || 'null');
+        return u ? `${u._id || u.id}:${u.role}` : '';
+      } catch {
+        return '';
+      }
+    };
+    const current = who(localStorage.getItem('autoassist_user'));
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== 'autoassist_user') return;
+      if (who(localStorage.getItem('autoassist_user')) !== current) window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   if (!authorized) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">

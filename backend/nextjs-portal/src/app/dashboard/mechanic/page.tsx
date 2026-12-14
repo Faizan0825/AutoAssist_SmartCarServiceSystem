@@ -121,6 +121,22 @@ export default function MechanicJobsPage() {
       `You accepted ${rupees(selected.offeredBudget)}. The customer will now choose a mechanic.`
     );
 
+  /** Rejects the request for this mechanic: it leaves the list here and on their other devices. */
+  const declineRequest = async () => {
+    if (!confirm('Hide this request from your list?')) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      await postToApi(`/requests/${selected._id}/decline`);
+      setNotice('The request is hidden from your list');
+      await loadData();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const sendCounterBid = (e: React.FormEvent) => {
     e.preventDefault();
     sendBid(
@@ -441,6 +457,9 @@ export default function MechanicJobsPage() {
                   </label>
                   <button type="submit" disabled={submitting} className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-60">
                     <Send className="w-4 h-4" /> {submitting ? 'Sending…' : total > 0 ? `Send offer of ${rupees(total)}` : 'Send offer'}
+                  </button>
+                  <button type="button" disabled={submitting} onClick={declineRequest} className="w-full py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50 disabled:opacity-60">
+                    Not interested
                   </button>
                 </form>
               )}

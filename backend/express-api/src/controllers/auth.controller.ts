@@ -10,6 +10,7 @@ import { PUBLIC_MECHANIC_FIELDS, submitVerification, updateProfile } from '../se
 import { ApiResponse } from '../utils/apiResponse.js';
 import { HttpError } from '../utils/httpError.js';
 import { firstName } from '../utils/wording.js';
+import { emitSocketEvent } from '../services/notification.service.js';
 
 export class AuthController {
   static async register(req: Request, res: Response) {
@@ -93,7 +94,10 @@ export class AuthController {
   }
 
   static async submitVerification(req: AuthenticatedRequest, res: Response) {
-    return ApiResponse.success(res, 'Sent for approval', await submitVerification(req.user!.id, req.body));
+    const mechanic = await submitVerification(req.user!.id, req.body);
+    // The verification queue in the admin portal updates without a refresh
+    emitSocketEvent('staff', 'verification_updated', { mechanicId: req.user!.id, status: mechanic.verificationStatus });
+    return ApiResponse.success(res, 'Sent for approval', mechanic);
   }
 
   static async toggleAvailability(req: AuthenticatedRequest, res: Response) {

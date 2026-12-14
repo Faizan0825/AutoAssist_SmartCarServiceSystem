@@ -57,6 +57,18 @@ real phone yet.
 | SMS codes | Twilio number | `TWILIO_*` | Code ready, never sent |
 | Push messages | Firebase project and service account; then add `firebase_messaging` and its config files to the app | `FIREBASE_SERVICE_ACCOUNT` | Server ready; **the app does not receive pushes yet** |
 | Easypaisa / JazzCash | Merchant accounts | not built | Cash only |
+| AI assistant (chatbot) | Google Gemini key (aistudio.google.com), or an Anthropic key | `GEMINI_API_KEY` + `GEMINI_MODEL` (default `gemini-flash-lite-latest`, ~1.5 s per answer); or `ANTHROPIC_API_KEY` + `ASSISTANT_MODEL` | Works with Gemini (tested live 2026-12-13); the key stays on the API server |
+
+## Live demo on three devices
+
+1. Deploy the API and the website as above (or run both on one laptop and open the website from the other devices on
+   the same Wi-Fi: set `ALLOWED_ORIGINS` and `NEXT_PUBLIC_API_URL` to the laptop's network address).
+2. GPS in browsers needs **HTTPS** (or `localhost`). On phones, open the website over HTTPS, or the request form falls back
+   to typing the address.
+3. Accounts on a database with the demo data (development only, `npm run seed` on an empty database):
+   customer `customer@autoassist.com` / `customer123`, verified mechanic `mechanic@autoassist.com` / `mechanic123`,
+   admin `admin@autoassist.com` / `admin123`. Never use these on a production database.
+4. The scripted rehearsal of the whole demo: `node backend/nextjs-portal/e2e/demo.e2e.mjs` (see its header).
 
 Without email or SMS, a production server cannot send verification codes.
 

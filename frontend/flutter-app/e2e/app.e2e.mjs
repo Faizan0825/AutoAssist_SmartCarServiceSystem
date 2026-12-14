@@ -331,7 +331,7 @@ try {
   await snap(x, '45-mechanic-application', () => see(x, 'Become a verified mechanic'));
   const png = fs.readFileSync(path.join(import.meta.dirname, 'photo.png'));
   const up = async (purpose) => (await (await fetch(`http://localhost:5100/api/v1/files?purpose=${purpose}`, { method: 'POST', headers: { Authorization: `Bearer ${reg.token}`, 'Content-Type': 'application/octet-stream' }, body: png })).json()).data.id;
-  await api('POST', '/auth/mechanic-verification', reg.token, { cnic: `3520${stamp}123`.slice(0, 13), avatarId: await up('AVATAR'), documents: [{ kind: 'CNIC_FRONT', fileId: await up('IDENTITY') }, { kind: 'CNIC_BACK', fileId: await up('IDENTITY') }], address: 'Gulberg III, Lahore', experienceYears: 6, serviceCategories: ['BRAKE_SERVICE'], serviceRadiusKm: 20, workMode: 'MOBILE', coordinates: [74.3, 31.5] });
+  await api('POST', '/auth/mechanic-verification', reg.token, { cnic: `3520${stamp}123`.slice(0, 13), avatarId: await up('AVATAR'), documents: [{ kind: 'CNIC_FRONT', fileId: await up('IDENTITY') }, { kind: 'CNIC_BACK', fileId: await up('IDENTITY') }, { kind: 'CNIC_SELFIE', fileId: await up('IDENTITY') }, { kind: 'WORKSHOP_PHOTO', fileId: await up('IDENTITY') }], address: 'Gulberg III, Lahore', experienceYears: 6, serviceCategories: ['BRAKE_SERVICE'], serviceRadiusKm: 20, workMode: 'MOBILE', coordinates: [74.3, 31.5] });
   const y = await signIn('pendingmechanic', mail, 'secret-pass-1');
   await snap(y, '46-mechanic-pending', () => see(y, 'We are checking your application'));
   // ---- Urdu  await tapFixed(c, 'Home').catch(() => {});

@@ -1,5 +1,24 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { downloadFile, fetchFromApi } from './api';
+import { connectSocket } from './bidding';
+
+/** Loads the page's data again when the server reports a change; bursts of events cause one load. */
+export function useLiveReload(reload: () => unknown, events: string[] = ['request_updated', 'bid_accepted', 'verification_updated']) {
+  const key = events.join(',');
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const socket = connectSocket();
+    const later = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => reload(), 500);
+    };
+    for (const event of key.split(',')) socket.on(event, later);
+    return () => {
+      clearTimeout(timer);
+      socket.disconnect();
+    };
+  }, [reload, key]);
+}
 
 export interface AdminMe {
   user: { id: string; name: string; email: string };

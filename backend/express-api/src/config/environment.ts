@@ -23,6 +23,14 @@ export const ENV = {
   TWILIO_AUTH_TOKEN: env.TWILIO_AUTH_TOKEN || '',
   TWILIO_FROM: env.TWILIO_FROM || '',
   FIREBASE_SERVICE_ACCOUNT: env.FIREBASE_SERVICE_ACCOUNT || '',
+  /** Chatbot: the key stays on the server. Off until it is set. */
+  ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY || '',
+  ASSISTANT_MODEL: env.ASSISTANT_MODEL || 'claude-haiku-5-5',
+  /** Google Gemini instead of Claude: used whenever this key is set. */
+  GEMINI_API_KEY: env.GEMINI_API_KEY || '',
+  GEMINI_MODEL: env.GEMINI_MODEL || 'gemini-flash-lite-latest',
+  GEMINI_BASE_URL: (env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com').replace(/\/+$/, ''),
+  ANTHROPIC_BASE_URL: (env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/+$/, ''),
 };
 
 const WEAK_SECRETS = ['development_only_secret', 'fallback_secret_key_autoassist', 'super_secret_jwt_key_autoassist_2026'];

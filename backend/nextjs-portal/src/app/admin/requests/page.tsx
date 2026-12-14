@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Badge, Card, FilterBar, Filters, input, NO_FILTERS, Page, Table } from '@/components/admin/ui';
-import { dateTime, toQuery, useData } from '@/lib/admin';
+import { dateTime, toQuery, useData, useLiveReload } from '@/lib/admin';
 import { carLabel, categoryLabel, rupees, STATUS } from '@/lib/bidding';
 import { useConfig } from '@/lib/config';
 
@@ -15,6 +15,7 @@ export default function RequestsPage() {
   const config = useConfig();
   const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, status: useSearchParams().get('status') || '', category: '', emergency: '' });
   const list = useData(`/admin/requests?${toQuery(filters)}`);
+  useLiveReload(list.reload);
   const suspicious = useData<any[]>('/admin/suspicious');
   return (
     <Page title="Requests and offers" text="Prices and offers can be read here, but nobody can change them.">

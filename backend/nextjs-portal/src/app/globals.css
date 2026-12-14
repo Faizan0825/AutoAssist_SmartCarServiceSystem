@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;600;700&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -11,6 +12,19 @@ body {
   color: var(--foreground);
   background: var(--background);
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Urdu: a Naskh face reads well at small sizes on screens; the line height leaves room for the dots */
+
+html[lang='ur'] body {
+  font-family: 'Noto Naskh Arabic', 'Segoe UI', Tahoma, Inter, sans-serif;
+  line-height: 1.8;
+}
+html[lang='ur'] input,
+html[lang='ur'] textarea,
+html[lang='ur'] select,
+html[lang='ur'] button {
+  font-family: inherit;
 }
 
 @media print {

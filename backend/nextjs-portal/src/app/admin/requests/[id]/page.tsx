@@ -7,7 +7,7 @@ import { Invoice } from '@/components/booking/Invoice';
 import { PrivateFile } from '@/components/PrivateFile';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Alert, Ask, Badge, Card, danger, Facts, Page, Question, secondary } from '@/components/admin/ui';
-import { dateTime, TICKET_STATUS, useAdmin, useData, words } from '@/lib/admin';
+import { dateTime, TICKET_STATUS, useAdmin, useData, useLiveReload, words } from '@/lib/admin';
 import { postToApi } from '@/lib/api';
 import { BID_STATUS, carLabel, categoryLabel, PROBLEM_STARTED, rupees, STATUS, WORK_STATUSES } from '@/lib/bidding';
 
@@ -19,6 +19,7 @@ export default function RequestPage() {
   const { id } = useParams<{ id: string }>();
   const { can } = useAdmin();
   const { data, error, reload } = useData(`/admin/requests/${id}`);
+  useLiveReload(reload);
   const [question, setQuestion] = useState<Question | null>(null);
   if (!data) return error ? <Alert>{error}</Alert> : <div className="h-96 rounded-xl bg-slate-200 animate-pulse" />;
   const { request: r, bids, payment, tickets, review } = data;

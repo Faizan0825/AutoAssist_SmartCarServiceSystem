@@ -30,7 +30,7 @@ export interface IUser extends Document {
   serviceCategories: string[];
   serviceRadiusKm: number;
   workMode: 'MOBILE' | 'WORKSHOP' | 'BOTH';
-  documents: { kind: 'CNIC_FRONT' | 'CNIC_BACK' | 'CERTIFICATE' | 'OTHER'; fileId: mongoose.Types.ObjectId }[];
+  documents: { kind: 'CNIC_FRONT' | 'CNIC_BACK' | 'WORKSHOP_PHOTO' | 'CNIC_SELFIE' | 'CERTIFICATE' | 'OTHER'; fileId: mongoose.Types.ObjectId }[];
   verificationNote?: string;
   /** Booked jobs that are not finished yet; compared with the platform's limit when a job is booked. */
   activeJobs: number;
@@ -87,7 +87,7 @@ const UserSchema = new Schema<IUser>(
       type: [
         {
           _id: false,
-          kind: { type: String, enum: ['CNIC_FRONT', 'CNIC_BACK', 'CERTIFICATE', 'OTHER'], required: true },
+          kind: { type: String, enum: ['CNIC_FRONT', 'CNIC_BACK', 'WORKSHOP_PHOTO', 'CNIC_SELFIE', 'CERTIFICATE', 'OTHER'], required: true },
           fileId: { type: Schema.Types.ObjectId, ref: 'StoredFile', required: true },
         },
       ],

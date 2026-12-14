@@ -115,8 +115,9 @@ export async function approvedMechanic(url: string, admin: Person, name: string,
 
 let cnicCounter = 3520200000000;
 export async function application(mechanic: Person, overrides: Record<string, unknown> = {}) {
-  const [avatar, front, back] = await Promise.all([
+  const [avatar, front, back, shop, selfie] = await Promise.all([
     mechanic.upload('AVATAR'), mechanic.upload('IDENTITY'), mechanic.upload('IDENTITY'),
+    mechanic.upload('IDENTITY'), mechanic.upload('IDENTITY'),
   ]);
   return {
     cnic: String(++cnicCounter),
@@ -124,6 +125,8 @@ export async function application(mechanic: Person, overrides: Record<string, un
     documents: [
       { kind: 'CNIC_FRONT', fileId: front.data.id },
       { kind: 'CNIC_BACK', fileId: back.data.id },
+      { kind: 'WORKSHOP_PHOTO', fileId: shop.data.id },
+      { kind: 'CNIC_SELFIE', fileId: selfie.data.id },
     ],
     address: 'Plot 14, Gulberg III, Lahore',
     experienceYears: 8,
@@ -153,3 +156,4 @@ export const newRequest = (overrides: Record<string, unknown> = {}) => ({
 export const offer = (requestId: string, laborCost: number, overrides: Record<string, unknown> = {}) => ({
   requestId, laborCost, estimatedArrivalMinutes: 20, estimatedCompletionMinutes: 60, ...overrides,
 });
+

@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { z } from 'zod';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 import { BidModel } from '../models/bid.model.js';
+import { emitSocketEvent } from '../services/notification.service.js';
 import { DiagnosisSessionModel } from '../models/diagnosisSession.model.js';
 import { nextNumber } from '../models/counter.model.js';
 import { PaymentModel } from '../models/payment.model.js';
@@ -167,6 +168,8 @@ export class ServiceRequestController {
       statusHistory: [{ status: 'OPEN', at: new Date(), byId: userId }],
     });
     const notified = await broadcastRequest(request);
+    // Staff screens show the new request at once
+    emitSocketEvent('staff', 'request_updated', { requestId: String(request._id), status: request.status });
     return ApiResponse.success(
       res,
       'Your request was sent to mechanics',
@@ -293,6 +296,7 @@ export class ServiceRequestController {
         mechanic.isAvailable && (!status || status === 'OPEN' || status === 'BIDDING')
           ? ServiceRequestModel.find({
               status: status || { $in: ['OPEN', 'BIDDING'] },
+              declinedByMechanicIds: { $ne: user.id },
               $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
             })
               .populate(REQUEST_POPULATE)
@@ -383,6 +387,20 @@ export class ServiceRequestController {
     return ApiResponse.success(res, 'Service request', {
       ...view, payment: paymentView, review, offersCount, feedbackGiven, isExpired: !isOpen(request) && ['OPEN', 'BIDDING'].includes(request.status),
     });
+  }
+
+  /** A mechanic passes on an open request: it disappears from their list, the customer is not bothered. */
+  static async declineRequest(req: AuthenticatedRequest, res: Response) {
+    const userId = req.user!.id;
+    if (await BidModel.exists({ requestId: req.params.id, mechanicId: userId, status: 'PENDING' })) {
+      throw new HttpError(409, 'Withdraw your offer first');
+    }
+    const updated = await ServiceRequestModel.updateOne(
+      { _id: req.params.id, status: { $in: ['OPEN', 'BIDDING'] } },
+      { $addToSet: { declinedByMechanicIds: userId } }
+    );
+    if (!updated.matchedCount) throw new HttpError(404, 'This request is no longer open');
+    return ApiResponse.success(res, 'The request is hidden from your list');
   }
 
   static async cancelRequest(req: AuthenticatedRequest, res: Response) {

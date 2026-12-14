@@ -1,16 +1,33 @@
 # AutoAssist – Implementation status
 
-Updated: 2026-12-10. Everything is committed locally and not pushed.
+Updated: 2026-12-13.
 Git checkpoints: `checkpoint-before-upgrade`, `checkpoint-before-fyp-completion`.
 
 ## Checks
 
 | Check | Result |
 |---|---|
-| API automated tests (temporary database) | 38 pass |
+| API automated tests (temporary database) | 43 pass |
 | App analysis and tests | clean, 15 pass |
-| App end-to-end in a headless browser: sign-up → request → counter-offer → booking → extra cost → repair → cash → review, car check, history, spare parts, Urdu | passes, no browser errors |
+| Website type check and production build | clean |
+| Website live demo in 4 separate browser profiles (`backend/nextjs-portal/e2e/demo.e2e.mjs`): customer request with GPS → mechanic sees it (~0.2 s) → mechanic accepts → customer sees it (~0.1 s) and books → second booking refused → admin follows every step → completed on all three; assistant in English, Urdu, Roman Urdu; Urdu right-to-left on all portals; new mechanic applies with all photos and the admin approves | passes, no browser errors (assistant against a stand-in model) |
+| App end-to-end in a headless browser (2026-12-10) | passed then; its mechanic application now sends the two new photos, not re-run |
 | API production dependencies | `npm audit`: no known vulnerabilities |
+
+## Added on 2026-12-13
+
+- **Assistant (chatbot)** on every customer and mechanic page: `POST /api/v1/assistant`, Anthropic API called from the
+  server only, with Google Gemini (`GEMINI_API_KEY`) or Anthropic Claude (`ANTHROPIC_API_KEY`). It answers in the user's
+  language (English, Urdu, Roman Urdu) and looks up only the caller's own requests and verification. Tested live with
+  Gemini `gemini-flash-lite-latest`: real request status in all three languages, refuses CNIC and phone requests.
+- **Mechanic verification**: a photo in front of the workshop holding the CNIC and at least one workshop photo are now
+  required (API, website and app); the website places the workshop with GPS or a click on the map.
+- **Mechanics can decline** an open request (`POST /requests/:id/decline`, "Not interested").
+- **Live admin screens**: new requests reach staff at once; request list, request page and mechanics list reload on
+  changes; applications and decisions are announced live.
+- **Website in Urdu**: EN/اردو switch on every portal, right-to-left layout and an Urdu font, kept after reload and
+  saved to the account. Shares the app's 690 texts plus ~710 website texts. Names, user text and a few sentences built
+  from several parts stay as typed.
 
 ## The five phases of the implementation plan
 
@@ -44,11 +61,9 @@ names and phone numbers and is not in the repository.
 
 ## Not done
 
-- Optional ChatGPT/Ollama symptom extraction.
 - Nothing has been built or tried on a real Android or iPhone (no Android SDK or Java on this computer).
 - Google sign-in, real email, SMS and push were never run with real accounts.
-- The website's full customer flow was last run in a browser before the changes of 2026-12-10; its changed pages
-  type-check. The website and portal are English only.
+- On the website, payment and review after the repair were not part of the 2026-12-13 browser run (the app's run covers them).
 - Invoices are shared as text, not PDF. The Inter font is not bundled.
 - The Docker file was not run (Docker is not installed here).
 

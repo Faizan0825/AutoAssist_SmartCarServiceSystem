@@ -698,4 +698,9 @@ const Map<String, String> urduTexts = {
   'A week or more ago': 'ایک ہفتہ یا اس سے پہلے',
   'Started': 'شروع ہوا',
   'Started: {when}': 'شروع ہوا: {when}',
+
+  'You in front of your workshop, holding your CNIC': 'اپنی ورکشاپ کے سامنے، شناختی کارڈ ہاتھ میں لیے آپ کی تصویر',
+  'Workshop photo': 'ورکشاپ کی تصویر',
+  'Please add a photo of yourself in front of your workshop, holding your CNIC.': 'اپنی ورکشاپ کے سامنے شناختی کارڈ ہاتھ میں لیے اپنی تصویر شامل کریں۔',
+  'Please add at least one photo of your workshop.': 'ورکشاپ کی کم از کم ایک تصویر شامل کریں۔',
 };

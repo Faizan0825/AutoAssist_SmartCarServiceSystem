@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, Wrench, X } from 'lucide-react';
 import { currentUser, homeFor, SessionUser, signOut } from '@/lib/session';
+import { LanguageSwitcher } from '@/lib/i18n';
 
 const LINKS = [
   { label: 'Home', href: '/' },
@@ -51,7 +52,8 @@ export function Navbar() {
           AutoAssist
         </Link>
         <nav className="hidden md:flex items-center gap-1">{links}</nav>
-        <div className="hidden md:flex items-center gap-1">{account}</div>
+        <div className="hidden md:flex items-center gap-1">{account}<LanguageSwitcher className="ms-2" /></div>
+        <LanguageSwitcher className="md:hidden ms-auto me-2" />
         <button type="button" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open} className="md:hidden p-2.5 text-slate-700">
           {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
         </button>

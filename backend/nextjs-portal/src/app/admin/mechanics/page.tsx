@@ -4,11 +4,12 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Badge, FilterBar, Filters, NO_FILTERS, Page, Table } from '@/components/admin/ui';
-import { dateTime, toQuery, useData, VERIFICATION } from '@/lib/admin';
+import { dateTime, toQuery, useData, useLiveReload, VERIFICATION } from '@/lib/admin';
 
 export default function MechanicsPage() {
   const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, status: useSearchParams().get('status') || '' });
   const list = useData(`/admin/mechanics?${toQuery(filters)}`);
+  useLiveReload(list.reload, ['verification_updated']);
   return (
     <Page title="Mechanics">
       <FilterBar filters={filters} onChange={setFilters} exportKind="mechanics" statuses={[["PENDING","Waiting for approval"],["VERIFIED","Verified"],["ONLINE","Online"],["REJECTED","Sent back"],["INCOMPLETE","No application yet"],["SUSPENDED","Suspended"],["DELETION","Asked for deletion"]]} />

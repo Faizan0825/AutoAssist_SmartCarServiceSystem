@@ -103,6 +103,8 @@ class _MechanicApplicationScreenState extends State<MechanicApplicationScreen> {
     ('avatar', 'Photo of your face', 'AVATAR'),
     ('CNIC_FRONT', 'CNIC, front', 'IDENTITY'),
     ('CNIC_BACK', 'CNIC, back', 'IDENTITY'),
+    ('CNIC_SELFIE', 'You in front of your workshop, holding your CNIC', 'IDENTITY'),
+    ('WORKSHOP_PHOTO', 'Workshop photo', 'IDENTITY'),
     ('CERTIFICATE', 'Certificate', 'IDENTITY'),
   ];
 
@@ -147,6 +149,10 @@ class _MechanicApplicationScreenState extends State<MechanicApplicationScreen> {
       problem = tr('Please add a photo of your face.');
     } else if (!_files.containsKey('CNIC_FRONT') || !_files.containsKey('CNIC_BACK')) {
       problem = tr('Please add a photo of the front and the back of your CNIC.');
+    } else if (!_files.containsKey('CNIC_SELFIE')) {
+      problem = tr('Please add a photo of yourself in front of your workshop, holding your CNIC.');
+    } else if (!_files.containsKey('WORKSHOP_PHOTO')) {
+      problem = tr('Please add at least one photo of your workshop.');
     } else if (config.requireCertificate && !_files.containsKey('CERTIFICATE')) {
       problem = tr('Please add a photo of your certificate.');
     } else if (_categories.isEmpty) {
@@ -165,7 +171,7 @@ class _MechanicApplicationScreenState extends State<MechanicApplicationScreen> {
         'cnic': _cnic.text.trim(),
         'avatarId': _files['avatar'],
         'documents': [
-          for (final kind in ['CNIC_FRONT', 'CNIC_BACK', 'CERTIFICATE'])
+          for (final kind in ['CNIC_FRONT', 'CNIC_BACK', 'CNIC_SELFIE', 'WORKSHOP_PHOTO', 'CERTIFICATE'])
             if (_files.containsKey(kind)) {'kind': kind, 'fileId': _files[kind]},
         ],
         'address': _address.text.trim(),

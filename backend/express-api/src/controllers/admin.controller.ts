@@ -22,7 +22,7 @@ import { cancelRequest, resolveDispute } from '../services/booking.service.js';
 import { reloadCategoryNames } from '../services/catalog.service.js';
 import { delivery } from '../services/delivery.service.js';
 import { assertOwnFiles } from '../services/file.service.js';
-import { notify, NotificationService, pushReady } from '../services/notification.service.js';
+import { emitSocketEvent, notify, NotificationService, pushReady } from '../services/notification.service.js';
 import { financeSummary, overview, suspiciousOffers } from '../services/overview.service.js';
 import { confirmPayment, refundPayment } from '../services/payment.service.js';
 import { Table, toCsv, toXlsx } from '../services/report.service.js';
@@ -364,6 +364,7 @@ export class AdminController {
     if (!user) throw new HttpError(409, 'There is no complete application to approve');
     if (!approve) await BidModel.updateMany({ mechanicId: user._id, status: 'PENDING' }, { status: 'WITHDRAWN' });
     await notify(user._id, approve ? 'mechanicApproved' : 'mechanicRejected', { reason });
+    emitSocketEvent(['staff', `user_${user._id}`], 'verification_updated', { mechanicId: String(user._id), status: user.verificationStatus });
     await audit(req.user!, {
       action: { APPROVE: 'MECHANIC_APPROVED', REJECT: 'MECHANIC_REJECTED', REQUEST_DOCUMENTS: 'DOCUMENTS_REQUESTED' }[decision],
       targetType: 'User', targetId: req.params.id, details: `${user.name}${reason ? `: ${reason}` : ''}`,
