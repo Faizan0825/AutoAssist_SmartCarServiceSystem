@@ -12,25 +12,58 @@ class SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Scaffold(
-        backgroundColor: AppColors.secondary,
-        body: Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.build_circle_rounded, size: 84, color: Color(0xFF34D399)),
-            SizedBox(height: 16),
-            Text('AutoAssist', style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
-            SizedBox(height: 24),
-            SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 3, color: Color(0xFF34D399))),
-          ]),
+        body: DecoratedBox(
+          decoration: BoxDecoration(gradient: AppColors.brandGradient),
+          child: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              AppLogo(size: 92),
+              SizedBox(height: 18),
+              Text('AutoAssist', style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+              SizedBox(height: 28),
+              SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 3, color: AppColors.accent)),
+            ]),
+          ),
         ),
+      );
+}
+
+/// The app's mark: a white rounded square with the blue wrench and an orange spark.
+class AppLogo extends StatelessWidget {
+  final double size;
+  const AppLogo({super.key, this.size = 72});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(size * 0.3),
+          boxShadow: const [BoxShadow(color: Color(0x401E3A8A), blurRadius: 24, offset: Offset(0, 10))],
+        ),
+        child: Stack(alignment: Alignment.center, children: [
+          Icon(Icons.build_rounded, size: size * 0.52, color: AppColors.primary),
+          PositionedDirectional(
+            top: size * 0.16,
+            end: size * 0.16,
+            child: Container(
+              width: size * 0.16,
+              height: size * 0.16,
+              decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+            ),
+          ),
+        ]),
       );
 }
 
 /// Language switch for the screens before sign-in.
 class LanguageButton extends StatelessWidget {
-  const LanguageButton({super.key});
+  final Color? color;
+  const LanguageButton({super.key, this.color});
 
   @override
   Widget build(BuildContext context) => TextButton.icon(
+        style: color == null ? null : TextButton.styleFrom(foregroundColor: color),
         onPressed: () => Lang.set(Lang.isUrdu ? 'en' : 'ur'),
         icon: const Icon(Icons.translate_rounded),
         label: Text(Lang.isUrdu ? 'English' : 'اردو'),
@@ -42,33 +75,68 @@ class WelcomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Align(alignment: AlignmentDirectional.centerEnd, child: LanguageButton()),
-            const Spacer(),
-            const Icon(Icons.build_circle_rounded, size: 72, color: AppColors.primary),
-            const SizedBox(height: 16),
-            const Text('AutoAssist', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: AppColors.secondary)),
-            const SizedBox(height: 8),
-            Text(tr('Get your car fixed at a price you agree to.'),
-                style: const TextStyle(fontSize: 17, color: AppColors.textSecondary)),
-            const Spacer(),
-            FilledButton(
-              onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SignInScreen())),
-              child: Text(tr('Sign in')),
+    Widget point(IconData icon, String text) => Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Row(children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(10)),
+              child: Icon(icon, color: Colors.white, size: 18),
             ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RoleScreen())),
-              child: Text(tr('Create account')),
-            ),
-            const GoogleButton(),
-            const SizedBox(height: 8),
+            const SizedBox(width: 10),
+            Expanded(child: Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
           ]),
-        ),
+        );
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: AppColors.brandGradient),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 12, 24),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Align(alignment: AlignmentDirectional.centerEnd, child: LanguageButton(color: Colors.white)),
+                  const Spacer(),
+                  const AppLogo(),
+                  const SizedBox(height: 20),
+                  const Text('AutoAssist', style: TextStyle(fontSize: 36, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -0.8)),
+                  const SizedBox(height: 6),
+                  Text(tr('Get your car fixed at a price you agree to.'),
+                      style: TextStyle(fontSize: 17, color: Colors.white.withValues(alpha: 0.88))),
+                  const SizedBox(height: 14),
+                  point(Icons.near_me_rounded, tr('Find a mechanic')),
+                  point(Icons.handshake_rounded, tr('Agreed price')),
+                  point(Icons.verified_rounded, tr('Verified mechanics')),
+                  const Spacer(),
+                ]),
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                FilledButton(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SignInScreen())),
+                  child: Text(tr('Sign in')),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RoleScreen())),
+                  child: Text(tr('Create account')),
+                ),
+                const GoogleButton(),
+              ]),
+            ),
+          ),
+        ]),
       ),
     );
   }

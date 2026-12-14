@@ -89,7 +89,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> with LiveRelo
 /// A small bell with the number of unread notifications.
 class NotificationBell extends StatefulWidget {
   final NotificationTarget openTarget;
-  const NotificationBell({super.key, required this.openTarget});
+
+  /// White on the blue header.
+  final Color? color;
+  const NotificationBell({super.key, required this.openTarget, this.color});
 
   @override
   State<NotificationBell> createState() => _NotificationBellState();
@@ -118,7 +121,13 @@ class _NotificationBellState extends State<NotificationBell> with LiveReload {
           await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => NotificationsScreen(openTarget: widget.openTarget)));
           reload();
         },
-        icon: Badge(isLabelVisible: _unread > 0, label: Text('$_unread'), child: const Icon(Icons.notifications_none_rounded)),
+        color: widget.color,
+        icon: Badge(
+          isLabelVisible: _unread > 0,
+          backgroundColor: AppColors.accent,
+          label: Text('$_unread'),
+          child: const Icon(Icons.notifications_none_rounded),
+        ),
       );
 }
 

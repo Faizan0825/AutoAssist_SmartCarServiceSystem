@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
@@ -92,21 +92,154 @@ class AppCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
   final bool highlighted;
+  final EdgeInsetsGeometry padding;
 
-  const AppCard({super.key, required this.child, this.onTap, this.highlighted = false});
+  const AppCard({super.key, required this.child, this.onTap, this.highlighted = false, this.padding = const EdgeInsets.all(16)});
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: highlighted ? AppColors.primary : AppColors.border, width: highlighted ? 2 : 1),
+    final radius = BorderRadius.circular(20);
+    return DecoratedBox(
+      decoration: BoxDecoration(borderRadius: radius, boxShadow: AppColors.cardShadow),
+      child: Material(
+        color: Colors.white,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: highlighted ? const BorderSide(color: AppColors.primary, width: 2) : BorderSide.none,
+        ),
+        child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
       ),
-      child: InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.all(16), child: child)),
     );
   }
+}
+
+/// A coloured rounded square with an icon, at the start of list rows and cards.
+class IconBadge extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final Color background;
+  final double size;
+  const IconBadge(this.icon, {super.key, this.color = AppColors.primary, this.background = AppColors.primarySoft, this.size = 44});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(size * 0.32)),
+        child: Icon(icon, color: color, size: size * 0.52),
+      );
+}
+
+/// A card that leads to another screen: icon, title, one line of text and an arrow.
+class ActionTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final Color color;
+  final Color background;
+  const ActionTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.color = AppColors.primary,
+    this.background = AppColors.primarySoft,
+  });
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+        onTap: onTap,
+        padding: const EdgeInsets.all(14),
+        child: Row(children: [
+          IconBadge(icon, color: color, background: background),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              const SizedBox(height: 2),
+              Text(subtitle, style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+            ]),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+        ]),
+      );
+}
+
+/// Repeats a decoration animation, unless the phone asks for less motion.
+void _followMotionSetting(AnimationController controller, BuildContext context) {
+  if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+    controller.value = 0.5;
+  } else if (!controller.isAnimating) {
+    controller.repeat();
+  }
+}
+
+/// A small dot that pulses, for things that are live right now.
+class LiveDot extends StatefulWidget {
+  final Color color;
+  final double size;
+  const LiveDot({super.key, this.color = AppColors.accent, this.size = 8});
+
+  @override
+  State<LiveDot> createState() => _LiveDotState();
+}
+
+class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _followMotionSetting(_controller, context);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = widget.size;
+    return SizedBox(
+      width: size * 2.2,
+      height: size * 2.2,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) => Stack(alignment: Alignment.center, children: [
+          Container(
+            width: size * (1 + 1.2 * _controller.value),
+            height: size * (1 + 1.2 * _controller.value),
+            decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color.withValues(alpha: 0.35 * (1 - _controller.value))),
+          ),
+          Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// The blue gradient area at the top of the main screens.
+class GradientHeader extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  const GradientHeader({super.key, required this.child, this.padding = const EdgeInsets.fromLTRB(20, 12, 12, 28)});
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light, // white status bar icons on the blue
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: AppColors.brandGradient,
+            borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+          ),
+          child: SafeArea(bottom: false, child: Padding(padding: padding, child: child)),
+        ),
+      );
 }
 
 class SectionTitle extends StatelessWidget {
@@ -116,21 +249,27 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 24, bottom: 10),
-        child: Text(tr(text), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        child: Text(tr(text), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: -0.2)),
       );
 }
 
 class ErrorBanner extends StatelessWidget {
   final String message;
-  const ErrorBanner(this.message, {super.key});
+  final VoidCallback? onRetry;
+  const ErrorBanner(this.message, {super.key, this.onRetry});
 
   @override
   Widget build(BuildContext context) => Container(
         width: double.infinity,
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: AppColors.dangerSoft, borderRadius: BorderRadius.circular(14)),
-        child: Text(message, style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w600)),
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        decoration: BoxDecoration(color: AppColors.dangerSoft, borderRadius: BorderRadius.circular(16)),
+        child: Row(children: [
+          const Icon(Icons.error_outline_rounded, color: AppColors.danger),
+          const SizedBox(width: 10),
+          Expanded(child: Text(message, style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w600))),
+          if (onRetry != null) TextButton(onPressed: onRetry, child: Text(tr('Try again'))),
+        ]),
       );
 }
 
@@ -171,10 +310,15 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 56, horizontal: 24),
+        padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
         child: Column(children: [
-          Icon(icon, size: 44, color: AppColors.textSecondary),
-          const SizedBox(height: 14),
+          Container(
+            width: 84,
+            height: 84,
+            decoration: const BoxDecoration(color: AppColors.primarySoft, shape: BoxShape.circle),
+            child: Icon(icon, size: 40, color: AppColors.primary),
+          ),
+          const SizedBox(height: 16),
           Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
           if (message.isNotEmpty) ...[
             const SizedBox(height: 6),
@@ -184,44 +328,109 @@ class EmptyState extends StatelessWidget {
       );
 }
 
-/// Grey blocks while a screen loads.
-class Skeleton extends StatelessWidget {
+/// Card-shaped placeholders with a moving shine while a screen loads.
+class Skeleton extends StatefulWidget {
   final int count;
   final double height;
   const Skeleton({super.key, this.count = 3, this.height = 96});
 
   @override
-  Widget build(BuildContext context) => Column(children: [
-        for (var i = 0; i < count; i++)
-          Container(
-            height: height,
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(color: AppColors.muted, borderRadius: BorderRadius.circular(18)),
-          ),
-      ]);
+  State<Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _followMotionSetting(_controller, context);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t = _controller.value * 3 - 1; // the shine moves from left to right
+          final shine = LinearGradient(
+            begin: Alignment(t - 1, 0),
+            end: Alignment(t + 1, 0),
+            colors: const [AppColors.muted, Color(0xFFF8FAFD), AppColors.muted],
+          );
+          Widget bar(double width, double height) => Container(
+                width: width,
+                height: height,
+                decoration: BoxDecoration(gradient: shine, borderRadius: BorderRadius.circular(6)),
+              );
+          return Column(children: [
+            for (var i = 0; i < widget.count; i++)
+              Container(
+                height: widget.height,
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: AppColors.cardShadow),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Container(width: 44, height: 44, decoration: BoxDecoration(gradient: shine, borderRadius: BorderRadius.circular(14))),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      bar(140, 14),
+                      const SizedBox(height: 10),
+                      bar(double.infinity, 10),
+                      if (widget.height > 80) ...[const SizedBox(height: 8), bar(90, 10)],
+                    ]),
+                  ),
+                ]),
+              ),
+          ]);
+        },
+      );
 }
 
 class Pill extends StatelessWidget {
   final String text;
   final Color background;
   final Color color;
-  const Pill(this.text, {super.key, this.background = AppColors.muted, this.color = AppColors.textPrimary});
+  final bool live;
+  const Pill(this.text, {super.key, this.background = AppColors.muted, this.color = AppColors.textPrimary, this.live = false});
 
   const Pill.good(this.text, {super.key})
       : background = AppColors.primarySoft,
-        color = AppColors.primaryText;
+        color = AppColors.primaryText,
+        live = false;
+  const Pill.success(this.text, {super.key})
+      : background = AppColors.successSoft,
+        color = AppColors.successText,
+        live = false;
   const Pill.warning(this.text, {super.key})
       : background = AppColors.warningSoft,
-        color = AppColors.warningText;
+        color = AppColors.warningText,
+        live = false;
   const Pill.bad(this.text, {super.key})
       : background = AppColors.dangerSoft,
-        color = AppColors.danger;
+        color = AppColors.danger,
+        live = false;
+
+  /// Something happening now, with a pulsing dot.
+  const Pill.live(this.text, {super.key})
+      : background = AppColors.accentSoft,
+        color = AppColors.accentText,
+        live = true;
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: EdgeInsetsDirectional.fromSTEB(live ? 4 : 10, 4, 10, 4),
         decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(20)),
-        child: Text(text, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (live) ...[LiveDot(color: color, size: 6), const SizedBox(width: 2)],
+          Text(text, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+        ]),
       );
 }
 
@@ -236,9 +445,10 @@ Widget requestStatusPill(RepairRequest request) {
   final text = request.isExpired && request.isOpen ? tr('Time ran out') : statusLabel(request.status);
   if (request.isExpired) return Pill(text);
   return switch (request.status) {
-    'OPEN' || 'BIDDING' => Pill.warning(text),
+    'OPEN' || 'BIDDING' || 'EN_ROUTE' || 'IN_PROGRESS' => Pill.live(text),
     'DISPUTED' => Pill.bad(text),
     'CANCELLED' || 'EXPIRED' || 'REFUNDED' => Pill(text),
+    'COMPLETED' || 'CLOSED' => Pill.success(text),
     _ => Pill.good(text),
   };
 }
@@ -359,12 +569,14 @@ class Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (fileId != null) return PrivateImage(fileId!, size: radius * 2, circle: true);
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: AppColors.secondary,
+    return Container(
+      width: radius * 2,
+      height: radius * 2,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(shape: BoxShape.circle, gradient: AppColors.brandGradient),
       child: Text(
         name.isEmpty ? '?' : name[0].toUpperCase(),
-        style: TextStyle(color: const Color(0xFF34D399), fontWeight: FontWeight.w800, fontSize: radius * 0.8),
+        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: radius * 0.8),
       ),
     );
   }
@@ -486,10 +698,9 @@ class RequestCard extends StatelessWidget {
       onTap: onTap,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          CircleAvatar(
-            backgroundColor: AppColors.primarySoft,
-            child: Icon(categoryIcon(request.category), color: AppColors.primary, size: 22),
-          ),
+          request.isEmergency
+              ? IconBadge(categoryIcon(request.category), color: AppColors.danger, background: AppColors.dangerSoft)
+              : IconBadge(categoryIcon(request.category)),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

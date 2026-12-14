@@ -147,23 +147,56 @@ class _FindJobsScreenState extends State<FindJobsScreen> with LiveReload {
           });
     final myOffer = {for (final o in _offers.where((o) => o.isPending)) o.requestId: o};
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('Find jobs')),
-        actions: [
-          const NotificationBell(openTarget: openMechanicTarget),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 12),
-            child: Row(children: [
-              Text(user.isAvailable ? tr('Online') : tr('Offline'), style: TextStyle(fontWeight: FontWeight.w800, color: user.isAvailable ? AppColors.primary : AppColors.textSecondary)),
-              Switch(value: user.isAvailable, onChanged: _toggling ? null : _toggle),
-            ]),
-          ),
-        ],
-      ),
       body: RefreshIndicator(
         onRefresh: reload,
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          if (_error != null) ErrorBanner(_error!),
+        child: ListView(padding: EdgeInsets.zero, children: [
+          GradientHeader(
+            padding: const EdgeInsets.fromLTRB(20, 12, 12, 22),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(
+                  child: Text(tr('Find jobs'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -0.4)),
+                ),
+                const NotificationBell(openTarget: openMechanicTarget, color: Colors.white),
+              ]),
+              const SizedBox(height: 12),
+              Row(children: [
+                // Online switch on a glass pill
+                Container(
+                  padding: const EdgeInsetsDirectional.fromSTEB(12, 2, 4, 2),
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(30)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (user.isAvailable) const LiveDot(color: Color(0xFF4ADE80)) else const Icon(Icons.circle, size: 10, color: AppColors.onDarkMuted),
+                    const SizedBox(width: 4),
+                    Text(user.isAvailable ? tr('Online') : tr('Offline'), style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white)),
+                    Switch(
+                      value: user.isAvailable,
+                      activeThumbColor: Colors.white,
+                      activeTrackColor: AppColors.accent,
+                      onChanged: _toggling ? null : _toggle,
+                    ),
+                  ]),
+                ),
+                const SizedBox(width: 10),
+                if (_jobs != null && user.isAvailable)
+                  Flexible(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      transitionBuilder: (child, animation) => ScaleTransition(scale: animation, child: child),
+                      child: Text(
+                        tr(open.length == 1 ? '{n} open job' : '{n} open jobs', {'n': open.length}),
+                        key: ValueKey(open.length),
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+              ]),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (_error != null) ErrorBanner(_error!, onRetry: reload),
           if (!user.isAvailable)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -206,10 +239,15 @@ class _FindJobsScreenState extends State<FindJobsScreen> with LiveReload {
               child: RequestCard(
                 request: r,
                 showCustomer: true,
-                badges: [if (r.isEmergency) Pill.bad(tr('Emergency')), if (myOffer.containsKey(r.id)) Pill.good(tr('Offer sent'))],
+                badges: [
+                  if (r.isEmergency) Pill.bad(tr('Emergency')),
+                  if (myOffer.containsKey(r.id)) Pill.good(tr('Offer sent')) else Pill.live(tr('New')),
+                ],
                 onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => JobDetailsScreen(requestId: r.id))).then((_) => reload()),
               ),
             ),
+            ]),
+          ),
         ]),
       ),
     );

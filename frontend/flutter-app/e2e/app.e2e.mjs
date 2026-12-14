@@ -247,7 +247,9 @@ try {
   await tapFixed(m, 'Yes');
   await see(m, 'Paid'); step('cash payment confirmed');
   await shot(m, '14-paid');
-  await see(c, 'Paid and closed', { timeout: 20000 });
+  // The step timeline always lists "Paid and closed", so wait for the payment message to go first
+  await gone(c, 'Waiting for the mechanic to confirm your payment', 20000);
+  await see(c, 'Paid and closed');
   await tap(c, '5 stars', false);
   await tap(c, 'Send review');
   await see(c, 'Your review'); step('customer reviewed');

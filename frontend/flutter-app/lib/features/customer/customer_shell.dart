@@ -129,155 +129,203 @@ class _CustomerHomeState extends State<CustomerHome> with LiveReload {
     final user = Session.user.value!;
     final config = AppConfig.value!;
     final car = _vehicles.where((v) => v.isDefault).firstOrNull ?? _vehicles.firstOrNull;
+    void openGarage() => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const GarageScreen())).then((_) => reload());
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 72,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('Hello, {name}', {'name': user.name.split(' ').first}), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          ValueListenableBuilder(
-            valueListenable: PlaceChoice.current,
-            builder: (context, place, _) => InkWell(
-              onTap: _changePlace,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.place_outlined, size: 16, color: AppColors.primary),
-                const SizedBox(width: 2),
-                Flexible(child: Text(place?.label ?? tr('Choose your location'), style: const TextStyle(fontSize: 13, color: AppColors.primary, fontWeight: FontWeight.w700))),
-                const Icon(Icons.expand_more_rounded, size: 18, color: AppColors.primary),
-              ]),
-            ),
-          ),
-        ]),
-        actions: [const NotificationBell(openTarget: openCustomerTarget)],
-      ),
       body: RefreshIndicator(
         onRefresh: reload,
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          if (_error != null) ErrorBanner(_error!),
-          if (!_loaded && _error == null) const Skeleton(count: 2),
-          if (_loaded) ...[
-            AppCard(
-              onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const GarageScreen())).then((_) => reload()),
-              child: Row(children: [
-                const CircleAvatar(backgroundColor: AppColors.primarySoft, child: Icon(Icons.directions_car_rounded, color: AppColors.primary)),
-                const SizedBox(width: 12),
+        child: ListView(padding: EdgeInsets.zero, children: [
+          GradientHeader(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(car?.name ?? tr('Add your car'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                    Text(car == null ? tr('Ask for repairs faster') : '${car.plate} · ${tr('My garage')}', style: const TextStyle(color: AppColors.textSecondary)),
+                    Text(tr('Hello, {name}', {'name': user.name.split(' ').first}),
+                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -0.4)),
+                    const SizedBox(height: 6),
+                    ValueListenableBuilder(
+                      valueListenable: PlaceChoice.current,
+                      builder: (context, place, _) => Material(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        shape: const StadiumBorder(),
+                        child: InkWell(
+                          customBorder: const StadiumBorder(),
+                          onTap: _changePlace,
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.fromSTEB(8, 5, 6, 5),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              const Icon(Icons.place_rounded, size: 16, color: Colors.white),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(place?.label ?? tr('Choose your location'),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 13, color: Colors.white, fontWeight: FontWeight.w700)),
+                              ),
+                              const Icon(Icons.expand_more_rounded, size: 18, color: Colors.white),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ),
                   ]),
                 ),
-                const Icon(Icons.chevron_right_rounded),
+                const NotificationBell(openTarget: openCustomerTarget, color: Colors.white),
               ]),
-            ),
-            if (_active.isNotEmpty) ...[
-              SectionTitle(_active.length == 1 ? 'Active request' : 'Active requests'),
-              for (final r in _active.take(3))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: RequestCard(
-                    request: r,
-                    badges: [requestStatusPill(r), if (r.isOpen && r.offersCount > 0) Pill.good(tr(r.offersCount == 1 ? '{n} offer' : '{n} offers', {'n': r.offersCount}))],
-                    onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => RequestScreen(requestId: r.id))).then((_) => reload()),
-                  ),
-                ),
-              if (_active.length > 3) TextButton(onPressed: widget.onShowRequests, child: Text(tr('Show all requests'))),
-            ],
-            const SizedBox(height: 16),
-            InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => _start(emergency: true),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: AppColors.dangerSoft, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.danger.withValues(alpha: 0.3))),
-                child: Row(children: [
-                  const Icon(Icons.emergency_rounded, color: AppColors.danger, size: 30),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(tr('Roadside emergency'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.danger)),
-                      Text(tr('Breakdown, flat tyre, dead battery or towing'), style: const TextStyle(color: AppColors.textSecondary)),
-                    ]),
-                  ),
-                  const Icon(Icons.chevron_right_rounded, color: AppColors.danger),
-                ]),
-              ),
-            ),
-            const SizedBox(height: 10),
-            AppCard(
-              onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DiagnosisScreen(vehicles: _vehicles))).then((_) => reload()),
-              child: Row(children: [
-                const CircleAvatar(backgroundColor: AppColors.primarySoft, child: Icon(Icons.fact_check_outlined, color: AppColors.primary)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(tr('Check my car'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                    Text(tr('Find the likely problem before you book'), style: const TextStyle(color: AppColors.textSecondary)),
-                  ]),
-                ),
-                const Icon(Icons.chevron_right_rounded),
-              ]),
-            ),
-            const SizedBox(height: 10),
-            AppCard(
-              onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RepairHistoryScreen())),
-              child: Row(children: [
-                const CircleAvatar(backgroundColor: AppColors.primarySoft, child: Icon(Icons.history_rounded, color: AppColors.primary)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(tr('Repair history'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                    Text(tr('Past repairs and what they cost'), style: const TextStyle(color: AppColors.textSecondary)),
-                  ]),
-                ),
-                const Icon(Icons.chevron_right_rounded),
-              ]),
-            ),
-            const SizedBox(height: 10),
-            AppCard(
-              onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PartsScreen())),
-              child: Row(children: [
-                const CircleAvatar(backgroundColor: AppColors.primarySoft, child: Icon(Icons.settings_rounded, color: AppColors.primary)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(tr('Spare parts'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                    Text(tr('Buy and sell new and used parts'), style: const TextStyle(color: AppColors.textSecondary)),
-                  ]),
-                ),
-                const Icon(Icons.chevron_right_rounded),
-              ]),
-            ),
-            const SectionTitle('What needs repair?'),
-            GridView.count(
-              crossAxisCount: 3,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1.05,
-              children: [
-                for (final c in config.categories.where((c) => !c.isEmergency))
-                  InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => _start(category: c.key),
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.border)),
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Icon(categoryIcon(c.key), color: AppColors.primary, size: 28),
-                        const SizedBox(height: 6),
-                        Text(categoryName(c.key), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 18),
+              // The car, on a glass card inside the header
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: Material(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(18),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: _loaded ? openGarage : null,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(children: [
+                        const IconBadge(Icons.directions_car_rounded, color: AppColors.primary, background: Colors.white),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(car?.name ?? tr('Add your car'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Colors.white)),
+                            Text(car == null ? tr('Ask for repairs faster') : '${car.plate} · ${tr('My garage')}',
+                                style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 13)),
+                          ]),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, color: Colors.white),
                       ]),
                     ),
                   ),
+                ),
+              ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (_error != null) ErrorBanner(_error!, onRetry: reload),
+              if (!_loaded && _error == null) const Skeleton(count: 2),
+              if (_loaded) ...[
+                if (_active.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 10),
+                    child: Row(children: [
+                      Text(tr(_active.length == 1 ? 'Active request' : 'Active requests'),
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: -0.2)),
+                      const SizedBox(width: 4),
+                      const LiveDot(),
+                    ]),
+                  ),
+                  for (final r in _active.take(3))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: RequestCard(
+                        request: r,
+                        badges: [requestStatusPill(r), if (r.isOpen && r.offersCount > 0) Pill.good(tr(r.offersCount == 1 ? '{n} offer' : '{n} offers', {'n': r.offersCount}))],
+                        onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => RequestScreen(requestId: r.id))).then((_) => reload()),
+                      ),
+                    ),
+                  if (_active.length > 3) TextButton(onPressed: widget.onShowRequests, child: Text(tr('Show all requests'))),
+                  const SizedBox(height: 8),
+                ],
+                _EmergencyCard(onTap: () => _start(emergency: true)),
+                const SectionTitle('What needs repair?'),
+                GridView.count(
+                  crossAxisCount: 3,
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.0,
+                  children: [
+                    for (final c in config.categories.where((c) => !c.isEmergency))
+                      AppCard(
+                        padding: const EdgeInsets.all(6),
+                        onTap: () => _start(category: c.key),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          IconBadge(categoryIcon(c.key), size: 42),
+                          const SizedBox(height: 8),
+                          Text(categoryName(c.key),
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        ]),
+                      ),
+                  ],
+                ),
+                const SectionTitle('More for your car'),
+                ActionTile(
+                  icon: Icons.fact_check_rounded,
+                  title: tr('Check my car'),
+                  subtitle: tr('Find the likely problem before you book'),
+                  onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DiagnosisScreen(vehicles: _vehicles))).then((_) => reload()),
+                ),
+                const SizedBox(height: 10),
+                ActionTile(
+                  icon: Icons.history_rounded,
+                  title: tr('Repair history'),
+                  subtitle: tr('Past repairs and what they cost'),
+                  onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RepairHistoryScreen())),
+                ),
+                const SizedBox(height: 10),
+                ActionTile(
+                  icon: Icons.settings_rounded,
+                  title: tr('Spare parts'),
+                  subtitle: tr('Buy and sell new and used parts'),
+                  color: AppColors.accentText,
+                  background: AppColors.accentSoft,
+                  onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PartsScreen())),
+                ),
               ],
-            ),
-          ],
+            ]),
+          ),
         ]),
       ),
       floatingActionButton: FloatingActionButton.extended(onPressed: () => _start(), icon: const Icon(Icons.add_rounded), label: Text(tr('New request'))),
     );
   }
+}
+
+/// Roadside help, in red so it is found at once.
+class _EmergencyCard extends StatelessWidget {
+  final VoidCallback onTap;
+  const _EmergencyCard({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [BoxShadow(color: Color(0x33DC2626), blurRadius: 18, offset: Offset(0, 8))],
+        ),
+        child: Material(
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: Ink(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(colors: [Color(0xFFDC2626), Color(0xFFEF4444)]),
+            ),
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(children: [
+                  IconBadge(Icons.emergency_rounded, color: Colors.white, background: Colors.white.withValues(alpha: 0.2)),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(tr('Roadside emergency'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Colors.white)),
+                      Text(tr('Breakdown, flat tyre, dead battery or towing'), style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 13)),
+                    ]),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: Colors.white),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class MyRequestsScreen extends StatefulWidget {

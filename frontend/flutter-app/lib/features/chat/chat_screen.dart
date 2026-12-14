@@ -231,9 +231,16 @@ class _Bubble extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: mine ? AppColors.primary : Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: mine ? null : Border.all(color: AppColors.border),
+          gradient: mine ? AppColors.brandGradient : null,
+          color: mine ? null : Colors.white,
+          // A small corner on the sender's side, like most chat apps
+          borderRadius: BorderRadiusDirectional.only(
+            topStart: const Radius.circular(18),
+            topEnd: const Radius.circular(18),
+            bottomStart: Radius.circular(mine ? 18 : 4),
+            bottomEnd: Radius.circular(mine ? 4 : 18),
+          ),
+          boxShadow: mine ? null : AppColors.cardShadow,
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (message.fileId != null) ...[PrivateImage(message.fileId!, size: 180), const SizedBox(height: 6)],
@@ -245,10 +252,10 @@ class _Bubble extends StatelessWidget {
           if (message.text.isNotEmpty) Text(message.text, style: TextStyle(color: mine ? Colors.white : AppColors.textPrimary)),
           const SizedBox(height: 2),
           Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(message.sentAt == null ? '' : dateTime(message.sentAt!), style: TextStyle(fontSize: 11, color: mine ? const Color(0xFFD1FAE5) : AppColors.textSecondary)),
+            Text(message.sentAt == null ? '' : dateTime(message.sentAt!), style: TextStyle(fontSize: 11, color: mine ? const Color(0xFFDBEAFE) : AppColors.textSecondary)),
             if (mine) ...[
               const SizedBox(width: 4),
-              Icon(message.isRead ? Icons.done_all_rounded : Icons.done_rounded, size: 15, color: const Color(0xFFD1FAE5)),
+              Icon(message.isRead ? Icons.done_all_rounded : Icons.done_rounded, size: 15, color: message.isRead ? AppColors.accent : const Color(0xFFDBEAFE)),
             ],
           ]),
         ]),

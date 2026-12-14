@@ -703,4 +703,12 @@ const Map<String, String> urduTexts = {
   'Workshop photo': 'ورکشاپ کی تصویر',
   'Please add a photo of yourself in front of your workshop, holding your CNIC.': 'اپنی ورکشاپ کے سامنے شناختی کارڈ ہاتھ میں لیے اپنی تصویر شامل کریں۔',
   'Please add at least one photo of your workshop.': 'ورکشاپ کی کم از کم ایک تصویر شامل کریں۔',
+
+  'Find a mechanic': 'مکینک تلاش کریں',
+  'Verified mechanics': 'تصدیق شدہ مکینک',
+  'More for your car': 'آپ کی گاڑی کے لیے مزید',
+  'Progress': 'پیش رفت',
+  'Live location': 'لائیو مقام',
+  '{n} open job': '{n} کھلا کام',
+  '{n} open jobs': '{n} کھلے کام',
 };

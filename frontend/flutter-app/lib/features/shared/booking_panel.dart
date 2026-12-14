@@ -15,6 +15,109 @@ import '../../core/session.dart';
 import '../../core/widgets/common.dart';
 import '../chat/chat_screen.dart';
 
+/// The booking's steps from top to bottom: done steps with their time, the current one highlighted, the rest grey.
+class StepTimeline extends StatelessWidget {
+  final RepairRequest request;
+  const StepTimeline({super.key, required this.request});
+
+  static const _icons = {
+    'ASSIGNED': Icons.handshake_rounded,
+    'CONFIRMED': Icons.event_available_rounded,
+    'EN_ROUTE': Icons.directions_car_rounded,
+    'ARRIVED': Icons.place_rounded,
+    'INSPECTION': Icons.search_rounded,
+    'IN_PROGRESS': Icons.build_rounded,
+    'COMPLETED': Icons.task_alt_rounded,
+    'CLOSED': Icons.payments_rounded,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    const steps = RepairRequest.steps;
+    final current = steps.indexOf(request.status);
+    DateTime? reached(String status) {
+      for (final entry in request.history.reversed) {
+        if (entry['status'] == status && entry['at'] is String) return DateTime.tryParse(entry['at'] as String)?.toLocal();
+      }
+      return null;
+    }
+
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr('Progress'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        const SizedBox(height: 12),
+        for (var i = 0; i < steps.length; i++)
+          _row(
+            icon: _icons[steps[i]] ?? Icons.circle,
+            label: statusLabel(steps[i]),
+            time: reached(steps[i]),
+            done: i < current || (i == current && steps[i] == 'CLOSED'),
+            now: i == current && steps[i] != 'CLOSED',
+            last: i == steps.length - 1,
+          ),
+      ]),
+    );
+  }
+
+  Widget _row({required IconData icon, required String label, DateTime? time, required bool done, required bool now, required bool last}) {
+    final reachedStep = done || now;
+    final dotColor = now ? AppColors.accent : (done ? AppColors.primary : AppColors.muted);
+    return IntrinsicHeight(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+          width: 32,
+          child: Column(children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 400),
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: dotColor,
+                shape: BoxShape.circle,
+                boxShadow: now ? [BoxShadow(color: AppColors.accent.withValues(alpha: 0.35), blurRadius: 10)] : null,
+              ),
+              child: Icon(done ? Icons.check_rounded : icon, size: 17, color: reachedStep ? Colors.white : AppColors.textSecondary),
+            ),
+            if (!last)
+              Expanded(
+                child: Container(
+                  width: 2,
+                  margin: const EdgeInsets.symmetric(vertical: 2),
+                  color: done ? AppColors.primary : AppColors.border,
+                ),
+              ),
+          ]),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(top: 6, bottom: last ? 0 : 14),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Text(label,
+                    style: TextStyle(
+                      fontWeight: now ? FontWeight.w800 : FontWeight.w600,
+                      color: reachedStep ? AppColors.textPrimary : AppColors.textSecondary,
+                    )),
+              ),
+              if (now && time == null) const LiveDot(),
+              if (time != null && reachedStep)
+                Text(_clock(time), style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  /// Today only the time, otherwise also the date.
+  static String _clock(DateTime time) {
+    final now = DateTime.now();
+    final full = dateTime(time);
+    return time.year == now.year && time.month == now.month && time.day == now.day ? full.split(', ').last : full;
+  }
+}
+
 /// Everything about a booked job, for the customer and the mechanic: progress, price, code, photos, payment, review.
 class BookingPanel extends StatefulWidget {
   final RepairRequest request;
@@ -260,16 +363,15 @@ class _BookingPanelState extends State<BookingPanel> {
           Row(children: [requestStatusPill(r), const Spacer(), if (step >= 0) Text(tr('Step {n} of {total}', {'n': step + 1, 'total': RepairRequest.steps.length}), style: const TextStyle(fontSize: 12, color: AppColors.textSecondary))]),
           if (step >= 0) ...[
             const SizedBox(height: 8),
-            Row(children: [
-              for (var i = 0; i < RepairRequest.steps.length; i++)
-                Expanded(
-                  child: Container(
-                    height: 6,
-                    margin: const EdgeInsetsDirectional.only(end: 3),
-                    decoration: BoxDecoration(color: i <= step ? AppColors.primary : AppColors.border, borderRadius: BorderRadius.circular(3)),
-                  ),
-                ),
-            ]),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: (step + 1) / RepairRequest.steps.length),
+                duration: const Duration(milliseconds: 600),
+                curve: Curves.easeOutCubic,
+                builder: (context, value, _) => LinearProgressIndicator(value: value, minHeight: 6, backgroundColor: AppColors.muted),
+              ),
+            ),
           ],
           if (r.cancelReason.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text('${tr('Reason')}: ${r.cancelReason}')),
           const SizedBox(height: 14),
@@ -298,8 +400,21 @@ class _BookingPanelState extends State<BookingPanel> {
           ]),
         ]),
       ),
+      if (step >= 0) ...[
+        const SizedBox(height: 12),
+        StepTimeline(request: r),
+      ],
       if (r.isWorking && (r.lat != null || _mechanic != null)) ...[
         const SizedBox(height: 12),
+        if (r.status == 'EN_ROUTE')
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(children: [
+              const LiveDot(),
+              const SizedBox(width: 4),
+              Text(tr('Live location'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            ]),
+          ),
         AppMap(
           center: _mechanic != null && !mechanic ? _mechanic! : LatLng(r.lat ?? _mechanic!.latitude, r.lng ?? _mechanic!.longitude),
           height: 200,
@@ -314,20 +429,52 @@ class _BookingPanelState extends State<BookingPanel> {
       if (!mechanic && r.startCode != null) ...[
         const SizedBox(height: 12),
         Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: AppColors.secondary, borderRadius: BorderRadius.circular(18)),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr('Start code'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
-                Text(tr('Tell this code to the mechanic when you meet. Not before.'), style: const TextStyle(color: Color(0xFFCBD5E1))),
-                TextButton(
-                  onPressed: _busy ? null : () => _run(() => ApiClient.post('/requests/${r.id}/start-code'), done: tr('New code created')),
-                  child: Text(tr('New code')),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [AppColors.secondary, AppColors.primaryDark]),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: AppColors.cardShadow,
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.lock_rounded, color: AppColors.accent, size: 20),
+              const SizedBox(width: 6),
+              Text(tr('Start code'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+            ]),
+            const SizedBox(height: 4),
+            Text(tr('Tell this code to the mechanic when you meet. Not before.'), style: const TextStyle(color: AppColors.onDarkMuted)),
+            const SizedBox(height: 14),
+            Row(children: [
+              // The digits always read from left to right, also in Urdu; screen readers hear the whole code at once
+              Semantics(
+                label: '${tr('Start code')} ${r.startCode}',
+                excludeSemantics: true,
+                child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(children: [
+                  for (final digit in r.startCode!.split(''))
+                    Container(
+                      width: 48,
+                      height: 58,
+                      margin: const EdgeInsetsDirectional.only(end: 8),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                      ),
+                      child: Text(digit, style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+                    ),
+                ]),
                 ),
-              ]),
-            ),
-            Text(r.startCode!, style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: 6)),
+              ),
+              const Spacer(),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: AppColors.accent),
+                onPressed: _busy ? null : () => _run(() => ApiClient.post('/requests/${r.id}/start-code'), done: tr('New code created')),
+                child: Text(tr('New code')),
+              ),
+            ]),
           ]),
         ),
       ],
