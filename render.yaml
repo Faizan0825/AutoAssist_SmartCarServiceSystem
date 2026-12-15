@@ -1,0 +1,48 @@
+# Render Blueprint for the AutoAssist API (backend/express-api).
+# The website goes to Vercel (backend/nextjs-portal/vercel.json); the database is MongoDB Atlas.
+services:
+  - type: web
+    name: autoassist-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend/express-api
+    # Dev dependencies hold TypeScript, which the build needs
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      # Render sits in front of the API as one proxy
+      - key: TRUST_PROXY
+        value: "1"
+      - key: JWT_SECRET
+        generateValue: true
+      # Asked for when the Blueprint is created
+      - key: MONGODB_URI
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      # Optional integrations: fill in on Render when you use them
+      - key: GOOGLE_CLIENT_IDS
+        sync: false
+      - key: SMTP_URL
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false

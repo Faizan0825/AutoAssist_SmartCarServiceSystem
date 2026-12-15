@@ -38,6 +38,23 @@ NEXT_PUBLIC_API_URL=https://api.example.com/api/v1 NEXT_PUBLIC_SOCKET_URL=https:
 npm start
 ```
 
+### API on Render
+
+`render.yaml` in the repository root sets up the API. In Render choose **New → Blueprint**, pick this repository, and fill in `MONGODB_URI` (Atlas) and `ALLOWED_ORIGINS` (the Vercel address). `JWT_SECRET` is generated.
+
+By hand instead (**New → Web Service**):
+
+| Setting | Value |
+|---|---|
+| Root Directory | `backend/express-api` |
+| Runtime | Node |
+| Build Command | `npm ci --include=dev && npm run build` |
+| Start Command | `npm start` |
+| Health Check Path | `/api/v1/health` |
+| Environment | `NODE_ENV=production`, `NODE_VERSION=22`, `TRUST_PROXY=1`, `JWT_SECRET`, `MONGODB_URI`, `ALLOWED_ORIGINS` |
+
+In MongoDB Atlas, **Network Access** must allow Render (`0.0.0.0/0`, since Render's free plan has no fixed address).
+
 ### On Vercel
 
 The website can run on Vercel (settings in `backend/nextjs-portal/vercel.json`). The API cannot: it keeps Socket.IO connections and in-memory state, so host it as in step 2.
