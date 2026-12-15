@@ -38,6 +38,14 @@ NEXT_PUBLIC_API_URL=https://api.example.com/api/v1 NEXT_PUBLIC_SOCKET_URL=https:
 npm start
 ```
 
+### On Vercel
+
+The website can run on Vercel (settings in `backend/nextjs-portal/vercel.json`). The API cannot: it keeps Socket.IO connections and in-memory state, so host it as in step 2.
+
+1. Import the GitHub repository in Vercel and set **Root Directory** to `backend/nextjs-portal`.
+2. Add the environment variables `NEXT_PUBLIC_API_URL` (`https://<api host>/api/v1`), `NEXT_PUBLIC_SOCKET_URL` (`https://<api host>`) and, if used, `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`.
+3. Add the Vercel address (for example `https://autoassist.vercel.app`) to `ALLOWED_ORIGINS` in the API's `.env`, then deploy.
+
 ## 4. Mobile app
 
 ```bash
