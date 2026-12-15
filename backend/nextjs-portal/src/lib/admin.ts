@@ -40,6 +40,10 @@ export const ROLE_NAMES: Record<string, string> = {
   SUPPORT: 'Customer Support Officer',
   ANALYST: 'Read-only Analyst',
 };
+export const DOCUMENTS: Record<string, string> = {
+  CNIC_FRONT: 'CNIC, front', CNIC_BACK: 'CNIC, back', WORKSHOP_PHOTO: 'Workshop photo', CNIC_SELFIE: 'Photo holding the CNIC at the workshop', CERTIFICATE: 'Certificate', OTHER: 'Other document',
+};
+
 export const VERIFICATION: Record<string, string> = {
   UNSUBMITTED: 'No application yet', PENDING: 'Waiting for a decision', VERIFIED: 'Verified', REJECTED: 'Sent back',
 };

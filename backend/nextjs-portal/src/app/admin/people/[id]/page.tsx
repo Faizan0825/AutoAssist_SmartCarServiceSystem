@@ -7,11 +7,10 @@ import { PAYMENT_STATUS } from '@/components/booking/Invoice';
 import { PrivateFile } from '@/components/PrivateFile';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Alert, Ask, Badge, Card, danger, Facts, Page, primary, Question, secondary, Table } from '@/components/admin/ui';
-import { dateTime, TICKET_STATUS, useAdmin, useData, VERIFICATION } from '@/lib/admin';
+import { dateTime, DOCUMENTS, TICKET_STATUS, useAdmin, useData, VERIFICATION } from '@/lib/admin';
 import { fetchFromApi, postToApi } from '@/lib/api';
 import { BID_STATUS, carLabel, categoryLabel, rupees } from '@/lib/bidding';
 
-const DOCUMENTS: Record<string, string> = { CNIC_FRONT: 'CNIC, front', CNIC_BACK: 'CNIC, back', WORKSHOP_PHOTO: 'Workshop photo', CNIC_SELFIE: 'Photo holding the CNIC at the workshop', CERTIFICATE: 'Certificate', OTHER: 'Other document' };
 const MODES: Record<string, string> = { MOBILE: 'Goes to the customer', WORKSHOP: 'In the workshop', BOTH: 'Workshop and at the customer' };
 
 export default function PersonPage() {
