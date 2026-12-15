@@ -15,6 +15,7 @@ import * as booking from '../services/booking.service.js';
 import { findArea, findCategory } from '../services/catalog.service.js';
 import { assertOwnFiles, inspectFile } from '../services/file.service.js';
 import { broadcastRequest } from '../services/matching.service.js';
+import { customerRatings, priceGuideCache, toGuide, withInsights } from '../services/insights.service.js';
 import { comparablePrices, priceStats } from '../services/pricing.service.js';
 import { assertContactVerified, coordinatesSchema, objectId, PUBLIC_MECHANIC_FIELDS } from '../services/profile.service.js';
 import { idOf, isOpen, MATCH_FIELDS, mechanicCanView, suits } from '../services/requestAccess.service.js';
@@ -329,10 +330,14 @@ export class ServiceRequestController {
           +a.createdAt - +b.createdAt,
         limit
       );
-      const requests = [
-        ...queued,
-        ...mine,
-      ].map((request) => presentRequest(request, user, { mechanicPosition: mechanic.location?.coordinates }));
+      const all = [...queued, ...mine];
+      // Mechanics see how fair the customer's price is and how other mechanics rated the customer
+      const [lookup, ratings] = [priceGuideCache(), await customerRatings(all.map((request) => request.customerId))];
+      const requests = await Promise.all(
+        all.map((request) =>
+          withInsights(presentRequest(request, user, { mechanicPosition: mechanic.location?.coordinates }), request, lookup, ratings)
+        )
+      );
       return ApiResponse.success(res, 'Jobs', { requests, total: requests.length });
     }
 
@@ -350,11 +355,13 @@ export class ServiceRequestController {
       { $group: { _id: '$requestId', count: { $sum: 1 } } },
     ]);
     const offers = new Map(counts.map((entry) => [String(entry._id), entry.count]));
+    const lookup = priceGuideCache();
     return ApiResponse.success(res, 'Service requests', {
-      requests: requests.map((request) => ({
-        ...presentRequest(request, user),
-        offersCount: offers.get(String(request._id)) || 0,
-      })),
+      requests: await Promise.all(
+        requests.map((request) =>
+          withInsights({ ...presentRequest(request, user), offersCount: offers.get(String(request._id)) || 0 }, request, lookup)
+        )
+      ),
       total,
     });
   }
@@ -368,10 +375,16 @@ export class ServiceRequestController {
     if (user.role !== 'ADMIN' && !isCustomer && !(user.role === 'MECHANIC' && (await mechanicCanView(user.id, request)))) {
       throw new HttpError(404, 'Request not found');
     }
-    const view = presentRequest(request, user, {
-      startCode: request.startCode,
-      mechanicPosition: user.role === 'MECHANIC' ? await positionOf(user.id) : undefined,
-    });
+    const ratings = user.role === 'CUSTOMER' ? undefined : await customerRatings([request.customerId]);
+    const view = await withInsights(
+      presentRequest(request, user, {
+        startCode: request.startCode,
+        mechanicPosition: user.role === 'MECHANIC' ? await positionOf(user.id) : undefined,
+      }),
+      request,
+      priceGuideCache(),
+      ratings
+    );
     if (view.isRestricted) return ApiResponse.success(res, 'Service request', view);
 
     const [payment, review, offersCount] = await Promise.all([
@@ -466,11 +479,6 @@ export class ServiceRequestController {
     const position = [Number(req.query.lng), Number(req.query.lat)];
     const near = req.query.lng && req.query.lat && coordinatesSchema.safeParse(position).success ? position : undefined;
     const stats = priceStats(await comparablePrices(String(req.query.category || ''), near));
-    const round = (value: number) => Math.round(value / 100) * 100;
-    return ApiResponse.success(
-      res,
-      'Usual price',
-      stats && { low: round(stats.low), median: round(stats.median), high: round(stats.high), repairs: stats.repairs }
-    );
+    return ApiResponse.success(res, 'Usual price', stats && toGuide(stats));
   }
 }

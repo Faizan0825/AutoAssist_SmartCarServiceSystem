@@ -8,6 +8,7 @@ import { ServiceRequestModel } from '../models/serviceRequest.model.js';
 import { UserModel } from '../models/user.model.js';
 import { VehicleModel } from '../models/vehicle.model.js';
 import { logger } from '../utils/logger.js';
+import { seedDemoHistory } from './devHistory.js';
 import { ENV } from './environment.js';
 
 const DAY = 86_400_000;
@@ -93,6 +94,7 @@ export async function seedDemoData(): Promise<boolean> {
       assignedMechanicId: mechanic._id, originalPrice: total, agreedPrice: total, estimatedCost: total, finalCost: total,
       commissionPercent: 10, serviceFee: 0, bookedAt: at, completedAt: at, createdAt: at,
       statusHistory: [{ status: 'CLOSED', at }],
+      customerFeedback: { rating: 5, comment: 'Clear about the problem and paid at once.' },
     });
     const bid = await BidModel.create({
       requestId: request._id, mechanicId: mechanic._id, laborCost, partsCost, totalCost: total,
@@ -115,6 +117,7 @@ export async function seedDemoData(): Promise<boolean> {
       requestId: request._id, customerId: customer._id, mechanicId: mechanic._id, rating, comment, createdAt: at,
     });
   }
+  await seedDemoHistory(mechanics);
   for (const mechanic of mechanics) {
     const reviews = await ReviewModel.find({ mechanicId: mechanic._id }).lean();
     await UserModel.updateOne(
@@ -130,5 +133,6 @@ export async function seedDemoData(): Promise<boolean> {
   logger.info('[Demo data] Customers: customer@autoassist.com / customer123, customer2@autoassist.com / customer456');
   logger.info('[Demo data] Mechanics: mechanic@… / mechanic123, mechanic2@… / mechanic456, mechanic3@… / mechanic789');
   logger.info('[Demo data] Admin: admin@autoassist.com / admin123');
+  logger.info('[Demo data] 10 more customers demo1@… to demo10@autoassist.com / customer789, with 8 weeks of paid repairs');
   return true;
 }
