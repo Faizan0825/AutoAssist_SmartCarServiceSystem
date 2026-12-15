@@ -107,7 +107,13 @@ const UserSchema = new Schema<IUser>(
     totalReviews: { type: Number, default: 0 },
     experienceYears: { type: Number, default: 0 },
     completedJobs: { type: Number, default: 0 },
-    isApproved: { type: Boolean, default: true },
+    // Mechanics wait for staff; everyone else is approved. Old accounts without the field read the same way.
+    isApproved: {
+      type: Boolean,
+      default: function (this: { role?: string }) {
+        return this.role !== 'MECHANIC';
+      },
+    },
     workshopName: { type: String, trim: true },
     cnic: { type: String, trim: true },
     certificateNumber: { type: String, trim: true },

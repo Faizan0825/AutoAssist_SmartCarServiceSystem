@@ -31,6 +31,16 @@ describe('mechanic declines a request', () => {
     await usman.ok('PATCH', '/auth/availability', { isAvailable: false });
   });
 
+  it('an old mechanic account without the approval field waits for staff, who can approve it', async () => {
+    const { UserModel } = await import('../src/models/user.model.js');
+    const old = await register(server.url, 'Alex Ramirez', 'MECHANIC');
+    await UserModel.collection.updateOne({ _id: new (await import('mongoose')).default.Types.ObjectId(old.id) }, { $unset: { isApproved: 1 } });
+    await old.fails(403, 'GET', '/requests');
+    assert.equal((await admin.ok('GET', `/admin/people/${old.id}`)).user.isApproved, false);
+    await admin.ok('PATCH', `/admin/mechanics/${old.id}/verification`, { decision: 'APPROVE' });
+    await old.ok('GET', '/requests');
+  });
+
   it('hides the request from that mechanic only', async () => {
     const ali = await register(server.url, 'Ali Khan', 'CUSTOMER');
     const tariq = await approvedMechanic(server.url, admin, 'Tariq Mahmood');

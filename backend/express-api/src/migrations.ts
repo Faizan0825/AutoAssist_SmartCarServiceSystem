@@ -97,6 +97,16 @@ const MIGRATIONS: Record<string, () => Promise<void>> = {
       await DiagnosisRuleModel.updateOne({ question: rule.question }, { $setOnInsert: rule }, { upsert: true });
     }
   },
+
+  // Accounts from before approval existed have no isApproved field. The API read it as approved in some places and
+  // as not approved in others, so such a mechanic was blocked while staff saw no Approve button.
+  async '003-approval-field'() {
+    const users = mongoose.connection.db!.collection('users');
+    const missing = { isApproved: { $exists: false } };
+    await users.updateMany({ ...missing, role: 'MECHANIC', verificationStatus: 'VERIFIED' }, { $set: { isApproved: true } });
+    await users.updateMany({ ...missing, role: 'MECHANIC' }, { $set: { isApproved: false } });
+    await users.updateMany(missing, { $set: { isApproved: true } });
+  },
 };
 
 export async function runMigrations(): Promise<void> {
