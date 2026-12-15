@@ -21,6 +21,16 @@ describe('mechanic declines a request', () => {
   });
   after(() => server?.stop());
 
+  it('staff may approve a new mechanic before any documents are sent', async () => {
+    const usman = await register(server.url, 'Usman Ali', 'MECHANIC');
+    await usman.fails(403, 'PATCH', '/auth/availability', { isAvailable: true });
+    await admin.ok('PATCH', `/admin/mechanics/${usman.id}/verification`, { decision: 'APPROVE' });
+    await admin.fails(409, 'PATCH', `/admin/mechanics/${usman.id}/verification`, { decision: 'APPROVE' });
+    assert.equal((await usman.ok('GET', '/auth/profile')).verificationStatus, 'VERIFIED');
+    await usman.ok('PATCH', '/auth/availability', { isAvailable: true });
+    await usman.ok('PATCH', '/auth/availability', { isAvailable: false });
+  });
+
   it('hides the request from that mechanic only', async () => {
     const ali = await register(server.url, 'Ali Khan', 'CUSTOMER');
     const tariq = await approvedMechanic(server.url, admin, 'Tariq Mahmood');

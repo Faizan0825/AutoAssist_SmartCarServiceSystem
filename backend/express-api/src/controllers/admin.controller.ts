@@ -355,13 +355,13 @@ export class AdminController {
     if (decision !== 'APPROVE' && !reason) throw new HttpError(400, 'Please tell the mechanic what is missing or wrong');
     const approve = decision === 'APPROVE';
     const user = await UserModel.findOneAndUpdate(
-      { _id: req.params.id, role: 'MECHANIC', accountStatus: { $ne: 'DELETED' }, ...(approve && { verificationStatus: 'PENDING' }) },
+      { _id: req.params.id, role: 'MECHANIC', accountStatus: { $ne: 'DELETED' }, ...(approve && { verificationStatus: { $ne: 'VERIFIED' } }) },
       approve
         ? { isApproved: true, verificationStatus: 'VERIFIED', $unset: { verificationNote: 1 } }
         : { isApproved: false, isAvailable: false, verificationStatus: 'REJECTED', verificationNote: reason },
       { new: true }
     );
-    if (!user) throw new HttpError(409, 'There is no complete application to approve');
+    if (!user) throw new HttpError(409, approve ? 'This mechanic is already approved' : 'Mechanic not found');
     if (!approve) await BidModel.updateMany({ mechanicId: user._id, status: 'PENDING' }, { status: 'WITHDRAWN' });
     await notify(user._id, approve ? 'mechanicApproved' : 'mechanicRejected', { reason });
     emitSocketEvent(['staff', `user_${user._id}`], 'verification_updated', { mechanicId: String(user._id), status: user.verificationStatus });

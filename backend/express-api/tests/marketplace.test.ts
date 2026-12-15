@@ -135,7 +135,6 @@ describe('AutoAssist marketplace', () => {
     const applicant = await register(server.url, 'Tariq Mahmood', 'MECHANIC');
     await applicant.fails(403, 'GET', '/requests');
     await applicant.fails(403, 'PATCH', '/auth/availability', { isAvailable: true });
-    await admin.fails(409, 'PATCH', `/admin/mechanics/${applicant.id}/verification`, { decision: 'APPROVE' });
     const form = await application(applicant);
     await applicant.fails(400, 'POST', '/auth/mechanic-verification', { ...form, documents: [] });
     for (const missing of ['WORKSHOP_PHOTO', 'CNIC_SELFIE']) {

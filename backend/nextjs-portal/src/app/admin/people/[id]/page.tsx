@@ -102,7 +102,7 @@ export default function PersonPage() {
                     ))}
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {user.verificationStatus === 'PENDING' && <button type="button" className={primary} onClick={() => decide('APPROVE', `Approve ${user.name}?`, 'Approve')}>Approve</button>}
+                    {!user.isApproved && <button type="button" className={primary} onClick={() => decide('APPROVE', user.documents?.length ? `Approve ${user.name}?` : `Approve ${user.name} without documents?`, 'Approve')}>Approve</button>}
                     {['PENDING', 'VERIFIED'].includes(user.verificationStatus) && (
                       <>
                         <button type="button" className={secondary} onClick={() => decide('REQUEST_DOCUMENTS', 'Which documents are missing?', 'Ask for documents')}>Ask for documents</button>

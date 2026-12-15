@@ -52,7 +52,7 @@ export default function MechanicsPage() {
             ? [{
                 label: 'Approval',
                 cell: (u: any) => {
-                  const pending = u.verificationStatus === 'PENDING' && u.accountStatus !== 'SUSPENDED';
+                  const pending = !u.isApproved && u.accountStatus !== 'SUSPENDED';
                   return (
                     <button type="button" onClick={() => setReviewing(String(u._id))} className={`${pending ? primary : secondary} whitespace-nowrap`}>
                       {pending ? 'Review and approve' : 'Review'}

@@ -11,8 +11,10 @@ import { categoryLabel } from '@/lib/bidding';
 
 type Decision = 'APPROVE' | 'REQUEST_DOCUMENTS' | 'REJECT';
 
-const STEPS: Record<Decision, { title: string; text: string; button: string }> = {
+const STEPS: Record<Decision | 'APPROVE_UNCHECKED', { title: string; text: string; button: string }> = {
   APPROVE: { title: 'Approve this mechanic?', text: 'The mechanic can then go online and send offers to customers.', button: 'Yes, approve' },
+  // Shown in place of the APPROVE text when no documents were sent
+  APPROVE_UNCHECKED: { title: 'Approve without documents?', text: 'The mechanic has not sent a CNIC or photos. Approve only if you know this person. The mechanic can then go online and send offers.', button: 'Approve anyway' },
   REQUEST_DOCUMENTS: { title: 'Which documents are missing?', text: 'The mechanic reads this text and can send the application again.', button: 'Ask for documents' },
   REJECT: { title: 'Reject this mechanic?', text: 'The mechanic reads this text. Open offers are withdrawn.', button: 'Reject' },
 };
@@ -59,6 +61,7 @@ export function MechanicReview({ id, onClose, onDone }: { id: string | null; onC
   const user = data?.user;
   const shown = user && String(user._id) === id;
   const status = user?.verificationStatus;
+  const step = decision === 'APPROVE' && !user?.documents?.length ? 'APPROVE_UNCHECKED' : decision;
   const choose = (next: Decision) => {
     setDecision(next);
     setReason('');
@@ -106,15 +109,15 @@ export function MechanicReview({ id, onClose, onDone }: { id: string | null; onC
                     ))}
                   </div>
                 ) : (
-                  <p className="text-sm text-slate-600">No documents yet. The mechanic has to send the CNIC, a workshop photo and a photo holding the CNIC from the app before you can approve.</p>
+                  <p className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900">No documents yet. You can still approve this account, but nobody has checked the CNIC or the workshop.</p>
                 )}
                 {!!user.documents?.length && <p className="text-xs text-slate-500 mt-2">Click a document to open it in full size.</p>}
               </section>
 
               {decision ? (
                 <form onSubmit={submit} className="space-y-3 border-t border-slate-200 pt-4">
-                  <h3 className="font-semibold text-slate-900">{STEPS[decision].title}</h3>
-                  <p className="text-sm text-slate-600">{STEPS[decision].text}</p>
+                  <h3 className="font-semibold text-slate-900">{STEPS[step!].title}</h3>
+                  <p className="text-sm text-slate-600">{STEPS[step!].text}</p>
                   {decision !== 'APPROVE' && (
                     <label className="block text-sm font-semibold text-slate-700">Message to the mechanic
                       <textarea required minLength={5} maxLength={500} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} className={`${input} mt-1`} />
@@ -123,12 +126,12 @@ export function MechanicReview({ id, onClose, onDone }: { id: string | null; onC
                   <Alert>{failure}</Alert>
                   <div className="flex justify-end gap-2">
                     <button type="button" onClick={() => setDecision(null)} className={secondary}>Back</button>
-                    <button disabled={busy} className={decision === 'REJECT' ? danger : primary}>{STEPS[decision].button}</button>
+                    <button disabled={busy} className={decision === 'REJECT' ? danger : primary}>{STEPS[step!].button}</button>
                   </div>
                 </form>
               ) : (
                 <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4">
-                  <button type="button" className={primary} disabled={status !== 'PENDING' || user.accountStatus === 'SUSPENDED'} onClick={() => choose('APPROVE')}>Approve</button>
+                  {!user.isApproved && <button type="button" className={primary} disabled={user.accountStatus === 'SUSPENDED'} onClick={() => choose('APPROVE')}>Approve</button>}
                   {['PENDING', 'VERIFIED'].includes(status) && (
                     <>
                       <button type="button" className={secondary} onClick={() => choose('REQUEST_DOCUMENTS')}>Ask for documents</button>
@@ -138,8 +141,6 @@ export function MechanicReview({ id, onClose, onDone }: { id: string | null; onC
                   <Link href={`/admin/people/${id}`} className="ms-auto text-sm font-semibold text-emerald-700 hover:underline">Full profile</Link>
                 </div>
               )}
-              {status === 'UNSUBMITTED' && <p className="text-xs text-slate-500">Approve becomes available as soon as the mechanic sends the application.</p>}
-              {status === 'REJECTED' && <p className="text-xs text-slate-500">Sent back. Approve becomes available when the mechanic sends the application again.</p>}
             </>
           )}
         </div>
