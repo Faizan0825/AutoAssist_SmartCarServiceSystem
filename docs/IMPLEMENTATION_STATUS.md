@@ -1,19 +1,38 @@
 # AutoAssist – Implementation status
 
-Updated: 2026-12-13.
+Updated: 2026-12-16.
 Git checkpoints: `checkpoint-before-upgrade`, `checkpoint-before-fyp-completion`.
 
 ## Checks
 
 | Check | Result |
 |---|---|
-| API automated tests (temporary database) | 43 pass |
+| API automated tests (temporary database) | 70 pass |
 | App analysis and tests | clean, 15 pass |
 | Website type check and production build | clean |
 | Website live demo in 4 separate browser profiles (`backend/nextjs-portal/e2e/demo.e2e.mjs`): customer request with GPS → mechanic sees it (~0.2 s) → mechanic accepts → customer sees it (~0.1 s) and books → second booking refused → admin follows every step → completed on all three; assistant in English, Urdu, Roman Urdu; Urdu right-to-left on all portals; new mechanic applies with all photos and the admin approves | passes, no browser errors (assistant against a stand-in model) |
 | App end-to-end in a headless browser (2026-12-10) | passed then; its mechanic application now sends the two new photos, not re-run |
 | API production dependencies | `npm audit`: no known vulnerabilities |
 
+## Added on 2026-12-16
+
+- **Trust and warranty**: badges next to mechanics (Verified, Top rated, 50+ jobs, 10+ years), worked out from the
+  record. A paid repair has a warranty (warrantyDays, default 7, set in the admin settings): the customer reports that
+  the same fault came back, with photos; the mechanic fixes it again; staff see all claims under Admin → Warranty and
+  can turn one down with a reason. Mechanics can show finished jobs with before and after photos in a gallery on their
+  profile.
+- **Admin analytics** (Admin → Analytics): request funnel (sent → offer → booked → finished → paid), minutes to the
+  first offer and to a finished repair, busy hours per weekday, a heat map of where requests come from, the mechanics
+  with the most repairs, ratings and the warranty rate.
+- **Car health and reminders**: each car in the garage gets a score out of 100 and a service plan (oil, brakes, tyres,
+  AC, battery, tune-up) from repairs booked here and services the owner notes. Owners get a reminder when a service is
+  due and when it is overdue (checked every six hours), and can book a mechanic from the reminder.
+- **AI photo check and voice**: on the car check page the customer photographs a warning light, leak or tyre and the
+  assistant's model (Gemini or Claude, same keys) says what it may be, whether the car can be driven and which repair to
+  book. A microphone button turns speech into text (Urdu or English) on the car check and request forms; it uses the
+  browser's speech recognition (Chrome and Edge).
+- **
+pm run dev** at the project root starts the API and the website together.
 ## Added on 2026-12-13
 
 - **Assistant (chatbot)** on every customer and mechanic page: `POST /api/v1/assistant`, Anthropic API called from the
@@ -66,6 +85,7 @@ names and phone numbers and is not in the repository.
 - On the website, payment and review after the repair were not part of the 2026-12-13 browser run (the app's run covers them).
 - Invoices are shared as text, not PDF. The Inter font is not bundled.
 - The Docker file was not run (Docker is not installed here).
+- The 2026-12-16 features are on the website and API only, not yet in the Flutter app; their website pages were type-checked and built but not opened in a browser. The photo check was tested against a stand-in model, not a real one.
 
 ## Needs the owner
 

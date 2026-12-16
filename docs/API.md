@@ -47,6 +47,11 @@ permission. Staff may read marketplace routes only with `requests.read`.
 | PATCH, DELETE `/:id/revisions/:revisionId` | C approves or declines, M withdraws | |
 | POST `/:id/dispute` | C, M | Report a problem with the booking |
 | POST `/:id/customer-feedback` | M | Rate the customer |
+| POST `/:id/warranty` | C | `description`, `photoIds` (`/files?purpose=COMPLAINT`): the same fault came back. Once per paid repair, within `warrantyDays` (setting, default 7) |
+| PATCH `/:id/warranty` | M, S `requests.manage` | `status` `FIXED`; staff can also `REJECTED` with a `note` |
+| PATCH `/:id/showcase` | M | `{ show }`: a finished job with before and after photos appears in the mechanic's gallery |
+
+`GET /:id` also returns `warrantyUntil`, `warrantyClaim`, and `badges` on the mechanic (`VERIFIED`, `TOP_RATED`, `JOBS_50`, `EXPERIENCED`); offers carry the same `badges`. The public mechanic profile (`/auth/mechanics/:id`) returns `gallery`.
 
 ## Offers — `/bids`
 
@@ -89,6 +94,9 @@ permission. Staff may read marketplace routes only with `requests.read`.
 | GET `/health`, `/config` | public | Status; repair types, areas, settings |
 | GET `/repair-history`, `/repair-history/vehicle/:vehicleId` | user | Finished repairs with parts, labour and confirmed fault |
 | GET `/vehicles`, POST `/vehicles`, GET/PATCH/DELETE `/vehicles/:id` | C | Garage |
+| GET `/vehicles/:id/health` | C | Health `score` (100 minus overdue, due-soon and unknown services) and each regular service (`OIL_CHANGE`, `BRAKES`, `TYRES`, `AC`, `BATTERY`, `TUNE_UP`) with `status`, last and next date and reading. Reminders (`REMINDER` notifications) are sent every six hours |
+| POST `/vehicles/:id/maintenance` | C | `item`, `doneAt`, `mileage?`: a service done elsewhere |
+| POST `/assistant/photo` `{ fileId, language: en\|ur\|roman, note? }` | user | A photo (`/files?purpose=REQUEST`) checked by the assistant's model: `seen`, `problems[]`, `safeToDrive` (`YES`, `CAREFUL`, `NO`), `advice`, `category` |
 | POST `/files?purpose=…` (raw bytes), GET `/files/:id` | user | Private files |
 | GET `/chat/conversations`, `/chat/:conversationId`, `/chat/:conversationId/info`, POST `/chat` | participants | Messages |
 | GET `/payments/my`, `/earnings`, `/:id`; POST `/:id/paid`, `/:id/confirm`, `/:id/not-received` | C, M | Cash invoices |
@@ -97,6 +105,8 @@ permission. Staff may read marketplace routes only with `requests.read`.
 | POST `/complaints`, GET `/complaints/my` | user | Support |
 | POST `/assistant` `{ messages: [{ role, content }], page? }` | C, M | AI assistant; answers in English, Urdu or Roman Urdu and looks up only the caller's own requests and verification. 503 until `ANTHROPIC_API_KEY` is set |
 | `/services` | user | Older workshop bookings, kept for compatibility |
+| GET `/admin/analytics?from&to` | S `overview.read` | Request funnel, median minutes to the first offer and to a finished repair, requests per weekday and hour, a heat map of ~1 km squares, top mechanics, ratings and warranty rate |
+| GET `/admin/warranty-claims?status` | S `requests.read` | Warranty claims, open ones first |
 | `/admin/*` | S | Portal: overview, people, verification, requests, payments, tickets, reviews, categories, areas, settings, staff, audit log, export |
 
 ## Live updates (Socket.IO)
