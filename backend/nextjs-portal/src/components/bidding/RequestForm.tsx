@@ -62,9 +62,12 @@ interface RequestFormProps {
   onCreated: (request: any) => void;
   /** Reports the chosen place so that the page can show it on the map. */
   onLocationChange: (location: { address: string; coords: [number, number] | null }) => void;
+  /** Chosen beforehand, for example from a service reminder. */
+  initialVehicleId?: string;
+  initialCategory?: string;
 }
 
-export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFormProps) {
+export function RequestForm({ vehicles, onCreated, onLocationChange, initialVehicleId, initialCategory }: RequestFormProps) {
   const [step, setStep] = useState(0);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -72,10 +75,10 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
   const config = useConfig();
   const categories = (config?.categories || []).filter((c) => !c.isEmergency);
 
-  const [vehicleId, setVehicleId] = useState<string>((vehicles.find((v) => v.isDefault) || vehicles[0])?._id || NEW_CAR);
+  const [vehicleId, setVehicleId] = useState<string>((vehicles.find((v) => v._id === initialVehicleId) || vehicles.find((v) => v.isDefault) || vehicles[0])?._id || NEW_CAR);
   const [car, setCar] = useState({ make: '', model: '', year: '', licensePlate: '', mileage: '', fuelType: 'PETROL' });
 
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState(initialCategory || '');
   const [symptoms, setSymptoms] = useState<string[]>([]);
   const [details, setDetails] = useState('');
   const [carStarts, setCarStarts] = useState('');

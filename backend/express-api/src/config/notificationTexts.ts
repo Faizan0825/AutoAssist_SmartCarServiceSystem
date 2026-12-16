@@ -178,6 +178,16 @@ export const NOTIFICATION_TEXTS = {
     en: ['Support answered', '{ticket}: {reason}'],
     ur: ['سپورٹ کا جواب', '{ticket}: {reason}'],
   },
+  maintenanceDue: {
+    type: 'REMINDER',
+    en: ['{item} due', '{car}: {item} is due. Book a mechanic in AutoAssist to keep the car healthy.'],
+    ur: ['{itemUr} کا وقت', '{car}: {itemUr} کا وقت ہو گیا ہے۔ گاڑی ٹھیک رکھنے کے لیے آٹو اسسٹ میں مکینک بک کریں۔'],
+  },
+  maintenanceOverdue: {
+    type: 'REMINDER',
+    en: ['{item} overdue', '{car}: {item} is overdue. A late service can cost more later.'],
+    ur: ['{itemUr} میں دیر', '{car}: {itemUr} میں دیر ہو گئی ہے۔ دیر سے سروس بعد میں مہنگی پڑ سکتی ہے۔'],
+  },
   warrantyClaimed: {
     type: 'STATUS_UPDATED',
     en: ['Warranty claim', 'The fault on {car} came back. Please contact the customer and fix it without charge.'],

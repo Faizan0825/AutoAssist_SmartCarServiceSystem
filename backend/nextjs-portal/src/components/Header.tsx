@@ -16,6 +16,7 @@ function target(n: any, role?: string): string {
     return chatHref(request, mechanic);
   }
   if (ticketId) return '/dashboard/support';
+  if (n.type === 'REMINDER') return '/dashboard/vehicles';
   if (requestId) return role === 'MECHANIC' && ['NEW_REQUEST', 'EMERGENCY_DISPATCH', 'COUNTER_OFFER'].includes(n.type) ? `/dashboard/mechanic?job=${requestId}` : `/dashboard/requests/${requestId}`;
   return role === 'MECHANIC' ? '/dashboard/mechanic' : '/dashboard/user';
 }

@@ -2,7 +2,7 @@ import mongoose, { Schema, Document, Model } from 'mongoose';
 
 export const NOTIFICATION_TYPES = [
   'NEW_REQUEST', 'EMERGENCY_DISPATCH', 'BID_RECEIVED', 'COUNTER_OFFER', 'BID_ACCEPTED', 'STATUS_UPDATED',
-  'PRICE_REVISION', 'PAYMENT', 'CHAT_MESSAGE', 'ACCOUNT', 'SUPPORT', 'ANNOUNCEMENT', 'GENERAL',
+  'PRICE_REVISION', 'PAYMENT', 'CHAT_MESSAGE', 'ACCOUNT', 'SUPPORT', 'ANNOUNCEMENT', 'GENERAL', 'REMINDER',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

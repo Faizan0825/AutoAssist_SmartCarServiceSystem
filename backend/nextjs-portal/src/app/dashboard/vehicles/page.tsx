@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
+import { CarHealthCard } from '@/components/vehicles/CarHealthCard';
 import { Plus, Car, Edit2, Trash2, X, CheckCircle, AlertCircle } from 'lucide-react';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
@@ -212,7 +213,8 @@ export default function VehiclesPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {vehicles.map((v) => (
-            <div key={v._id} className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex items-start justify-between">
+            <div key={v._id} className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div className="flex items-start justify-between">
               <div className="flex items-start gap-4">
                 <div className="bg-sky-50 p-3 rounded-xl">
                   <Car className="w-7 h-7 text-sky-600" />
@@ -248,6 +250,8 @@ export default function VehiclesPage() {
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
+            </div>
+            <CarHealthCard vehicleId={v._id} onMileage={(mileage) => setVehicles((list) => list.map((x) => (x._id === v._id ? { ...x, mileage } : x)))} />
             </div>
           ))}
         </div>

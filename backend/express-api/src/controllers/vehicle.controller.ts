@@ -3,6 +3,7 @@ import { Response } from 'express';
 import { AuthenticatedRequest, can } from '../middlewares/auth.middleware.js';
 import { ServiceRequestModel } from '../models/serviceRequest.model.js';
 import { VehicleModel } from '../models/vehicle.model.js';
+import { carHealth } from '../services/carHealth.service.js';
 import { assertOwnFiles } from '../services/file.service.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { HttpError } from '../utils/httpError.js';
@@ -65,6 +66,23 @@ export class VehicleController {
       vehicle.isDefault = true;
     }
     return ApiResponse.success(res, 'Car saved', vehicle);
+  }
+
+  /** The car's health score and its regular services: done, due soon, overdue or not known yet. */
+  static async health(req: AuthenticatedRequest, res: Response) {
+    const vehicle = await ownVehicle(req);
+    return ApiResponse.success(res, 'Car health', await carHealth(vehicle));
+  }
+
+  /** The owner notes a service done elsewhere, or corrects the date of one. A higher reading also updates the mileage. */
+  static async logMaintenance(req: AuthenticatedRequest, res: Response) {
+    const vehicle = await ownVehicle(req);
+    const { item, doneAt, mileage } = req.body as { item: string; doneAt: Date; mileage?: number };
+    if (doneAt.getTime() > Date.now() + 60_000) throw new HttpError(400, 'The date cannot be in the future');
+    vehicle.maintenanceLog = [...vehicle.maintenanceLog.filter((entry) => entry.item !== item), { item, doneAt, mileage }];
+    if (mileage && mileage > vehicle.mileage) vehicle.mileage = mileage;
+    await vehicle.save();
+    return ApiResponse.success(res, 'Saved', await carHealth(vehicle));
   }
 
   static async deleteVehicle(req: AuthenticatedRequest, res: Response) {

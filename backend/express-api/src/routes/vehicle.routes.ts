@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { VehicleController as C } from '../controllers/vehicle.controller.js';
 import { validate } from '../middlewares/validate.middleware.js';
+import { MAINTENANCE_ITEMS, MaintenanceItem } from '../services/carHealth.service.js';
 import { route } from '../utils/httpError.js';
 
 const router = Router();
@@ -35,5 +36,17 @@ router.post('/', validate(vehicleSchema), route(C.addVehicle));
 router.get('/:id', route(C.getVehicleById));
 router.patch('/:id', validate(updateSchema), route(C.updateVehicle));
 router.delete('/:id', route(C.deleteVehicle));
+router.get('/:id/health', route(C.health));
+router.post(
+  '/:id/maintenance',
+  validate(
+    z.object({
+      item: z.enum(MAINTENANCE_ITEMS as [MaintenanceItem, ...MaintenanceItem[]]),
+      doneAt: z.coerce.date().min(new Date('1990-01-01'), 'Choose the date of the service'),
+      mileage: z.coerce.number().int().min(0).max(5_000_000).optional(),
+    })
+  ),
+  route(C.logMaintenance)
+);
 
 export default router;

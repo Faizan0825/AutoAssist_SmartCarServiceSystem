@@ -7,6 +7,7 @@ import { assertProductionConfig, ENV } from './config/environment.js';
 import { AuthenticatedUser, can, verifyAccessToken } from './middlewares/auth.middleware.js';
 import { ServiceRequestModel } from './models/serviceRequest.model.js';
 import { startExpiryTimer } from './services/booking.service.js';
+import { startReminderTimer } from './services/carHealth.service.js';
 import { openConversation } from './services/chat.service.js';
 import { registerSocketIO } from './services/notification.service.js';
 import { logger } from './utils/logger.js';
@@ -62,6 +63,7 @@ export async function startServer(port = ENV.PORT) {
   const httpServer = http.createServer(createApp());
   const io = startSockets(httpServer);
   const expiryTimer = startExpiryTimer();
+  const stopReminders = startReminderTimer();
   await new Promise<void>((resolve) => httpServer.listen(port, resolve));
   const actualPort = (httpServer.address() as AddressInfo).port;
   logger.info(`AutoAssist API: http://localhost:${actualPort}/api/v1/health`);
@@ -70,6 +72,7 @@ export async function startServer(port = ENV.PORT) {
     url: `http://localhost:${actualPort}`,
     stop: async () => {
       clearInterval(expiryTimer);
+      stopReminders();
       await io.close();
       await disconnectDatabase();
     },

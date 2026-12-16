@@ -2,6 +2,12 @@ import mongoose, { Schema, Document, Model } from 'mongoose';
 
 export type FuelType = 'PETROL' | 'DIESEL' | 'ELECTRIC' | 'HYBRID' | 'CNG';
 
+export interface IMaintenanceEntry {
+  item: string;
+  doneAt: Date;
+  mileage?: number;
+}
+
 export interface IVehicle extends Omit<Document, 'model'> {
   userId: mongoose.Types.ObjectId;
   make: string;
@@ -16,6 +22,10 @@ export interface IVehicle extends Omit<Document, 'model'> {
   photoId?: mongoose.Types.ObjectId;
   isDefault: boolean;
   isDeleted: boolean;
+  /** Services the owner noted themselves, for example an oil change at another workshop. */
+  maintenanceLog: IMaintenanceEntry[];
+  /** When the owner was last reminded of each item, so a reminder is not sent twice. */
+  reminders: Map<string, Date>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -40,6 +50,11 @@ const VehicleSchema = new Schema<IVehicle>(
     isDefault: { type: Boolean, default: false },
     // Old requests and invoices still refer to a removed car
     isDeleted: { type: Boolean, default: false },
+    maintenanceLog: {
+      type: [{ _id: false, item: { type: String, required: true }, doneAt: { type: Date, required: true }, mileage: { type: Number, min: 0 } }],
+      default: [],
+    },
+    reminders: { type: Map, of: Date, default: {} },
   },
   {
     timestamps: true,

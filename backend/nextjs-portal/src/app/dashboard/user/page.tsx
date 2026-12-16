@@ -33,7 +33,8 @@ function useSecondsLeft(expiresAt?: string) {
 }
 
 export default function UserBiddingPage() {
-  const wanted = useSearchParams().get('request');
+  const params = useSearchParams();
+  const wanted = params.get('request');
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -212,7 +213,7 @@ export default function UserBiddingPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <div className="space-y-4 min-w-0">
           {!request ? (
-            <RequestForm vehicles={vehicles} onCreated={handleCreated} onLocationChange={setDraftPlace} />
+            <RequestForm vehicles={vehicles} onCreated={handleCreated} onLocationChange={setDraftPlace} initialVehicleId={params.get('vehicle') || undefined} initialCategory={params.get('category') || undefined} />
           ) : (
             <>
               <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
