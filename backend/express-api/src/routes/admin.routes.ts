@@ -14,6 +14,7 @@ router.use(authenticate, authorize(['ADMIN']));
 router.get('/me', route(C.me));
 router.get('/search', route(C.search));
 router.get('/overview', need('overview.read'), route(C.overview));
+router.get('/analytics', need('overview.read'), route(C.analytics));
 router.get('/export/:kind', route(C.exportTable)); // the permission depends on the table
 
 router.get('/customers', need('customers.read'), route(C.listPeople('CUSTOMER')));

@@ -145,3 +145,55 @@ export function Ranking({ title, rows }: { title: string; rows: { label: string;
     </section>
   );
 }
+
+/** One hue from light to dark for "how many": empty hours stay grey. */
+export const SEQUENTIAL = ['#d1fae5', '#a7f3d0', '#6ee7b7', '#34d399', '#10b981', '#059669', '#047857', '#065f46'];
+export const shade = (value: number, max: number) =>
+  value <= 0 ? '#f1f5f9' : SEQUENTIAL[Math.min(SEQUENTIAL.length - 1, Math.floor((value / Math.max(1, max)) * (SEQUENTIAL.length - 1)))];
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** Requests per weekday and hour (Pakistan time), as a grid of shaded squares, or as a table. */
+export function HourGrid({ title, rows }: { title: string; rows: number[][] }) {
+  const [asTable, setAsTable] = useState(false);
+  const max = Math.max(0, ...rows.flat());
+  const busiest = max ? rows.flatMap((hours, day) => hours.map((value, hour) => ({ day, hour, value }))).sort((a, b) => b.value - a.value)[0] : null;
+  const hourName = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
+  return (
+    <section className="bg-white rounded-xl border border-slate-200 p-5 min-w-0">
+      <div className="flex items-center justify-between gap-3 mb-1">
+        <h2 className="font-semibold text-slate-900">{title}</h2>
+        <button type="button" aria-pressed={asTable} onClick={() => setAsTable(!asTable)} className="text-xs font-semibold text-emerald-700 hover:underline">{asTable ? 'Show chart' : 'Show table'}</button>
+      </div>
+      {busiest && <p className="text-sm text-slate-600 mb-3">Busiest: {DAYS[busiest.day]} {hourName(busiest.hour)} ({full(busiest.value)})</p>}
+      {!max ? (
+        <p className="py-10 text-center text-sm text-slate-500">Nothing in this period</p>
+      ) : asTable ? (
+        <div className="overflow-x-auto">
+          <table className="text-xs tabular-nums">
+            <thead><tr><th className="pr-2 text-left">Day</th>{rows[0].map((_, hour) => <th key={hour} className="px-1 font-normal text-slate-500">{hour}</th>)}</tr></thead>
+            <tbody>{rows.map((hours, day) => <tr key={day}><th className="pr-2 text-left font-medium">{DAYS[day]}</th>{hours.map((value, hour) => <td key={hour} className="px-1 text-center">{value}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <div className="grid gap-[2px] min-w-[560px]" style={{ gridTemplateColumns: '2.5rem repeat(24, minmax(0, 1fr))' }}>
+            {rows.map((hours, day) => (
+              <React.Fragment key={day}>
+                <span className="text-xs text-slate-600 self-center">{DAYS[day]}</span>
+                {hours.map((value, hour) => (
+                  <span key={hour} title={`${DAYS[day]} ${hourName(hour)}: ${full(value)}`} className="aspect-square rounded-[3px]" style={{ background: shade(value, max) }} />
+                ))}
+              </React.Fragment>
+            ))}
+            <span />
+            {rows[0].map((_, hour) => <span key={hour} className="text-[10px] text-slate-500 text-center">{hour % 3 === 0 ? hour : ''}</span>)}
+          </div>
+          <div className="flex items-center gap-1 mt-3 text-xs text-slate-500">
+            Fewer {SEQUENTIAL.map((color) => <span key={color} className="w-4 h-3 rounded-sm" style={{ background: color }} />)} More
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

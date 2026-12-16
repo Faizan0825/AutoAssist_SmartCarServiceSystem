@@ -23,6 +23,7 @@ import { reloadCategoryNames } from '../services/catalog.service.js';
 import { delivery } from '../services/delivery.service.js';
 import { assertOwnFiles } from '../services/file.service.js';
 import { emitSocketEvent, notify, NotificationService, pushReady } from '../services/notification.service.js';
+import { analytics } from '../services/analytics.service.js';
 import { financeSummary, overview, suspiciousOffers } from '../services/overview.service.js';
 import { confirmPayment, refundPayment } from '../services/payment.service.js';
 import { Table, toCsv, toXlsx } from '../services/report.service.js';
@@ -262,6 +263,10 @@ export class AdminController {
 
   static async overview(req: AuthenticatedRequest, res: Response) {
     return ApiResponse.success(res, 'Overview', await overview(period(req), can(req.user, 'finance.read')));
+  }
+
+  static async analytics(req: AuthenticatedRequest, res: Response) {
+    return ApiResponse.success(res, 'Analytics', await analytics(period(req)));
   }
 
   static async search(req: AuthenticatedRequest, res: Response) {

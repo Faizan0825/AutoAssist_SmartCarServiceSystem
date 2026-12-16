@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Bell, ClipboardList, FileClock, Grid2x2, LayoutDashboard, LifeBuoy, LogOut, MapPin, MapPinned, Menu, PanelLeft, Search, Settings, ShieldCheck, Star, UserCog, Users,
+  BarChart3, Bell, ClipboardList, FileClock, Grid2x2, LayoutDashboard, LifeBuoy, LogOut, MapPin, MapPinned, Menu, PanelLeft, Search, Settings, ShieldCheck, Star, UserCog, Users,
   Wallet, Wrench,
 } from 'lucide-react';
 import { LanguageSwitcher } from '@/lib/i18n';
@@ -16,6 +16,7 @@ import { input } from './ui';
 
 const NAV: [string, string, React.ElementType, string][] = [
   ['Overview', '/admin', LayoutDashboard, 'overview.read'],
+  ['Analytics', '/admin/analytics', BarChart3, 'overview.read'],
   ['Live operations', '/admin/live', MapPinned, 'requests.read'],
   ['Requests and offers', '/admin/requests', ClipboardList, 'requests.read'],
   ['Customers', '/admin/customers', Users, 'customers.read'],

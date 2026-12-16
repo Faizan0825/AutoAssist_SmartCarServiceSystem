@@ -9,6 +9,8 @@ export interface Pin {
   coordinates: [number, number];
   color: string;
   label: string;
+  /** Size in pixels; 9 when not given. */
+  radius?: number;
   onClick?: () => void;
 }
 
@@ -32,7 +34,7 @@ export default function LiveMap({ pins, onPick, center, className = 'h-[520px]' 
     for (const pin of state.current.pins) {
       const tooltip = document.createElement('span');
       tooltip.textContent = pin.label;
-      const marker = L.circleMarker([pin.coordinates[1], pin.coordinates[0]], { radius: 9, color: '#fff', weight: 2, fillColor: pin.color, fillOpacity: 1 }).bindTooltip(tooltip);
+      const marker = L.circleMarker([pin.coordinates[1], pin.coordinates[0]], { radius: pin.radius ?? 9, color: '#fff', weight: 2, fillColor: pin.color, fillOpacity: 1 }).bindTooltip(tooltip);
       if (pin.onClick) marker.on('click', pin.onClick);
       marker.addTo(layer);
     }
