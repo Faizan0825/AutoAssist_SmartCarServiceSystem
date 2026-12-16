@@ -16,6 +16,7 @@ import { findArea, findCategory } from '../services/catalog.service.js';
 import { assertOwnFiles, inspectFile } from '../services/file.service.js';
 import { broadcastRequest } from '../services/matching.service.js';
 import { customerRatings, priceGuideCache, toGuide, withInsights } from '../services/insights.service.js';
+import * as trust from '../services/trust.service.js';
 import { comparablePrices, priceStats } from '../services/pricing.service.js';
 import { assertContactVerified, coordinatesSchema, objectId, PUBLIC_MECHANIC_FIELDS } from '../services/profile.service.js';
 import { idOf, isOpen, MATCH_FIELDS, mechanicCanView, suits } from '../services/requestAccess.service.js';
@@ -397,8 +398,12 @@ export class ServiceRequestController {
       for (const field of ['commission', 'commissionPercent', 'mechanicNet', 'commissionSettledAt']) delete paymentView[field];
     }
     const feedbackGiven = isAssigned && !!(await ServiceRequestModel.exists({ _id: request._id, customerFeedback: { $exists: true } }));
+    const { warrantyDays } = await getSettings();
     return ApiResponse.success(res, 'Service request', {
-      ...view, payment: paymentView, review, offersCount, feedbackGiven, isExpired: !isOpen(request) && ['OPEN', 'BIDDING'].includes(request.status),
+      ...view,
+      assignedMechanicId: trust.withBadges(view.assignedMechanicId),
+      payment: paymentView, review, offersCount, feedbackGiven, isExpired: !isOpen(request) && ['OPEN', 'BIDDING'].includes(request.status),
+      warrantyUntil: trust.warrantyUntil(request, warrantyDays),
     });
   }
 
@@ -472,6 +477,20 @@ export class ServiceRequestController {
     );
     if (!result.modifiedCount) throw new HttpError(409, 'You can rate a customer once, after the repair');
     return ApiResponse.success(res, 'Thank you');
+  }
+
+  static async claimWarranty(req: AuthenticatedRequest, res: Response) {
+    const request = await trust.claimWarranty(req.params.id, req.user!.id, req.body.description, req.body.photoIds);
+    return ApiResponse.success(res, 'Warranty claim sent to the mechanic', { warrantyClaim: request.warrantyClaim });
+  }
+
+  static async answerWarranty(req: AuthenticatedRequest, res: Response) {
+    const request = await trust.answerWarranty(req.params.id, req.user!, req.body.status, req.body.note);
+    return ApiResponse.success(res, 'Warranty claim updated', { warrantyClaim: request.warrantyClaim });
+  }
+
+  static async setShowcase(req: AuthenticatedRequest, res: Response) {
+    return ApiResponse.success(res, 'Gallery updated', await trust.setShowcase(req.params.id, req.user!.id, req.body.show));
   }
 
   /** Usual prices come from paid invoices only; without enough of them there is no range. */

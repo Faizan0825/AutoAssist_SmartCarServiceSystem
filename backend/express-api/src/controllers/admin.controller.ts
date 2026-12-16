@@ -12,7 +12,7 @@ import { getSettings, PlatformSettingsModel } from '../models/platformSettings.m
 import { ReviewModel } from '../models/review.model.js';
 import { ServiceAreaModel } from '../models/serviceArea.model.js';
 import { ServiceCategoryModel } from '../models/serviceCategory.model.js';
-import { ACTIVE_JOB_STATUSES, REQUEST_STATUSES, ServiceRequestModel } from '../models/serviceRequest.model.js';
+import { ACTIVE_JOB_STATUSES, REQUEST_STATUSES, ServiceRequestModel, WARRANTY_STATES } from '../models/serviceRequest.model.js';
 import { ADMIN_ROLES, UserModel } from '../models/user.model.js';
 import { VehicleModel } from '../models/vehicle.model.js';
 import { deleteAccount } from '../services/accountDeletion.service.js';
@@ -225,6 +225,7 @@ export const settingsSchema = z
     requirePhoneVerification: z.boolean(),
     requireCertificate: z.boolean(),
     cashEnabled: z.boolean(),
+    warrantyDays: z.number().int().min(0).max(90),
     languages: z.array(z.enum(['en', 'ur'])).min(1),
     notificationTemplates: z.partialRecord(z.enum(Object.keys(NOTIFICATION_TEXTS) as [string, ...string[]]), template),
     supportPhone: z.string().trim().max(30),
@@ -235,6 +236,21 @@ export const settingsSchema = z
   .partial();
 
 export class AdminController {
+  /** Warranty claims, the open ones first. */
+  static async warrantyClaims(req: AuthenticatedRequest, res: Response) {
+    const status = WARRANTY_STATES.find((value) => value === req.query.status);
+    const claims = await ServiceRequestModel.find({ warrantyClaim: { $exists: true }, ...(status && { 'warrantyClaim.status': status }) })
+      .select('requestNumber serviceCategory carModelName customerId assignedMechanicId completedAt warrantyClaim agreedPrice')
+      .populate('customerId', 'name phone')
+      .populate('assignedMechanicId', 'name phone workshopName')
+      .sort({ 'warrantyClaim.createdAt': -1 })
+      .limit(200)
+      .lean();
+    const order = { OPEN: 0, FIXED: 1, REJECTED: 2 } as const;
+    claims.sort((a, b) => order[a.warrantyClaim!.status] - order[b.warrantyClaim!.status]);
+    return ApiResponse.success(res, 'Warranty claims', { claims });
+  }
+
   static async me(req: AuthenticatedRequest, res: Response) {
     const user = await UserModel.findById(req.user!.id);
     return ApiResponse.success(res, 'Signed in', {

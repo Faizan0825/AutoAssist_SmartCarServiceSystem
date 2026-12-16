@@ -3,6 +3,7 @@ import { IServiceRequest } from '../models/serviceRequest.model.js';
 import { IUser } from '../models/user.model.js';
 import { comparablePrices, judgePrice, priceStats } from './pricing.service.js';
 import { distanceBetween } from './requestAccess.service.js';
+import { withBadges } from './trust.service.js';
 
 /** How much each point counts for "Best match". The customer always makes the choice. */
 export const BID_WEIGHTS = { price: 0.3, rating: 0.25, distance: 0.2, experience: 0.15, arrival: 0.1 };
@@ -73,6 +74,7 @@ export async function rankOffers(request: IServiceRequest, bids: IBid[]) {
     .map((item) => {
       const json = item.bid.toJSON() as any;
       if (json.mechanicId) delete json.mechanicId.location;
+      json.mechanicId = withBadges(json.mechanicId);
       return {
         ...json,
         score: item.score,

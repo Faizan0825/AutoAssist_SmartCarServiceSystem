@@ -37,6 +37,7 @@ router.get('/live', need('requests.read'), route(C.live));
 router.get('/suspicious', need('requests.read'), route(C.suspicious));
 router.get('/requests', need('requests.read'), route(C.listRequests));
 router.get('/requests/:id', need('requests.read'), route(C.request));
+router.get('/warranty-claims', need('requests.read'), route(C.warrantyClaims));
 router.post('/requests/:id/cancel', need('requests.manage'), validate(z.object({ reason })), route(C.cancelRequest));
 router.post(
   '/requests/:id/dispute',

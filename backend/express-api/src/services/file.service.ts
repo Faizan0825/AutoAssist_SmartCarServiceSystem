@@ -93,7 +93,9 @@ async function mayOpen(file: IStoredFile, user: AuthenticatedUser): Promise<bool
             { $or: [{ customerId: user.id }, { assignedMechanicId: user.id }] },
             { $or: [{ beforePhotoIds: id }, { afterPhotoIds: id }, { 'priceRevisions.photoIds': id }] },
           ],
-        }))
+        })) ||
+        // The mechanic chose to show this job's before and after photos on their profile
+        !!(await ServiceRequestModel.exists({ showcase: true, $or: [{ beforePhotoIds: id }, { afterPhotoIds: id }] }))
       );
     case 'VEHICLE': {
       if (can(user, 'customers.read')) return true;
@@ -106,7 +108,12 @@ async function mayOpen(file: IStoredFile, user: AuthenticatedUser): Promise<bool
         !!(await ChatMessageModel.exists({ fileId: id, $or: [{ senderId: user.id }, { receiverId: user.id }] }))
       );
     case 'COMPLAINT':
-      return can(user, 'tickets.read');
+      return (
+        can(user, 'tickets.read') ||
+        can(user, 'requests.read') ||
+        // Photos of a warranty claim, for the mechanic who has to fix it again
+        !!(await ServiceRequestModel.exists({ 'warrantyClaim.photoIds': id, assignedMechanicId: user.id }))
+      );
     default:
       return false;
   }

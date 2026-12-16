@@ -23,6 +23,8 @@ export interface AppConfig {
   maintenanceMessage?: string;
   googleClientId: string | null;
   paymentMethods: { key: string; available: boolean }[];
+  /** Days after a repair in which the customer can say the same fault came back. 0: no warranty. */
+  warrantyDays?: number;
   [key: string]: any;
 }
 

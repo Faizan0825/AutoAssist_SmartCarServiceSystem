@@ -178,6 +178,21 @@ export const NOTIFICATION_TEXTS = {
     en: ['Support answered', '{ticket}: {reason}'],
     ur: ['سپورٹ کا جواب', '{ticket}: {reason}'],
   },
+  warrantyClaimed: {
+    type: 'STATUS_UPDATED',
+    en: ['Warranty claim', 'The fault on {car} came back. Please contact the customer and fix it without charge.'],
+    ur: ['وارنٹی کا دعویٰ', '{car} کی خرابی دوبارہ آ گئی ہے۔ کسٹمر سے رابطہ کریں اور مفت ٹھیک کریں۔'],
+  },
+  warrantyFixed: {
+    type: 'STATUS_UPDATED',
+    en: ['Warranty repair done', '{name} fixed {car} again without charge.'],
+    ur: ['وارنٹی کی مرمت ہو گئی', '{name} نے {car} دوبارہ مفت ٹھیک کر دی۔'],
+  },
+  warrantyRejected: {
+    type: 'STATUS_UPDATED',
+    en: ['Warranty claim not accepted', '{reason}'],
+    ur: ['وارنٹی کا دعویٰ قبول نہیں ہوا', '{reason}'],
+  },
   chatMessage: {
     type: 'CHAT_MESSAGE',
     en: ['{name}', '{text}'],

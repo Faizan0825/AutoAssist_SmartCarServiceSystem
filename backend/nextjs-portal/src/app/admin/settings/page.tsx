@@ -12,6 +12,7 @@ const NUMBERS: [string, string, number, number][] = [
   ['maxOfferMinutes', 'Longest time for offers (minutes)', 5, 10080],
   ['defaultRadiusKm', 'Search radius without an area (km)', 1, 200],
   ['maxActiveJobs', 'Jobs a mechanic can have at once', 1, 50],
+  ['warrantyDays', 'Repair warranty (days, 0 = none)', 0, 90],
 ];
 const SWITCHES: [string, string][] = [
   ['requireEmailVerification', 'Email must be confirmed before requests and offers'],

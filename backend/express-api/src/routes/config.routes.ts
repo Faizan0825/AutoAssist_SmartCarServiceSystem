@@ -26,6 +26,7 @@ router.get(
       minOfferMinutes: settings.minOfferMinutes,
       maxOfferMinutes: settings.maxOfferMinutes,
       customerCancelUntil: settings.customerCancelUntil,
+      warrantyDays: settings.warrantyDays,
       requireEmailVerification: settings.requireEmailVerification,
       requirePhoneVerification: settings.requirePhoneVerification,
       requireCertificate: settings.requireCertificate,

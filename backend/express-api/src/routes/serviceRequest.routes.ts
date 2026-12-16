@@ -89,6 +89,25 @@ router.post(
   ),
   route(C.openDispute)
 );
+// Warranty: the same fault came back after a paid repair
+router.post(
+  '/:id/warranty',
+  customer,
+  validate(
+    z.object({
+      description: z.string().trim().min(10, 'Please describe what came back in a few words').max(2000),
+      photoIds: photos.default([]),
+    })
+  ),
+  route(C.claimWarranty)
+);
+router.patch(
+  '/:id/warranty',
+  authorize(['MECHANIC', 'ADMIN']),
+  validate(z.object({ status: z.enum(['FIXED', 'REJECTED']), note: z.string().trim().max(1000).optional() })),
+  route(C.answerWarranty)
+);
+router.patch('/:id/showcase', mechanic, validate(z.object({ show: z.boolean() })), route(C.setShowcase));
 router.post(
   '/:id/customer-feedback',
   mechanic,

@@ -10,6 +10,7 @@ import { PUBLIC_MECHANIC_FIELDS, submitVerification, updateProfile } from '../se
 import { ApiResponse } from '../utils/apiResponse.js';
 import { HttpError } from '../utils/httpError.js';
 import { firstName } from '../utils/wording.js';
+import { gallery, withBadges } from '../services/trust.service.js';
 import { emitSocketEvent } from '../services/notification.service.js';
 
 export class AuthController {
@@ -127,7 +128,8 @@ export class AuthController {
       .sort({ createdAt: -1 })
       .limit(20);
     return ApiResponse.success(res, 'Mechanic profile', {
-      mechanic,
+      mechanic: withBadges(mechanic.toJSON()),
+      gallery: await gallery(mechanic._id),
       reviews: reviews.map((review) => {
         const json = review.toJSON() as any;
         return { ...json, customerId: { name: firstName(json.customerId?.name) } };

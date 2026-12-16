@@ -38,6 +38,18 @@ export interface IPriceRevision {
   answeredAt?: Date;
 }
 
+export const WARRANTY_STATES = ['OPEN', 'FIXED', 'REJECTED'] as const;
+
+export interface IWarrantyClaim {
+  description: string;
+  photoIds: mongoose.Types.ObjectId[];
+  status: (typeof WARRANTY_STATES)[number];
+  createdAt: Date;
+  resolvedAt?: Date;
+  /** What the mechanic did, or why staff turned the claim down. */
+  note?: string;
+}
+
 export interface IStatusChange {
   status: string;
   at: Date;
@@ -89,6 +101,10 @@ export interface IServiceRequest extends Document {
   afterPhotoIds: mongoose.Types.ObjectId[];
   mechanicLocation?: { coordinates: number[]; at: Date };
   completedAt?: Date;
+  /** The same fault came back within the warranty days: the mechanic fixes it again without charge. */
+  warrantyClaim?: IWarrantyClaim;
+  /** The mechanic shows the before and after photos of this job on their public profile. */
+  showcase?: boolean;
   /** The mechanic's feedback about the customer; only staff can see it. */
   customerFeedback?: { rating: number; comment?: string };
   cancelReason?: string;
@@ -187,6 +203,20 @@ const ServiceRequestSchema = new Schema<IServiceRequest>(
       type: new Schema({ coordinates: { type: [Number], required: true }, at: { type: Date, required: true } }, { _id: false }),
     },
     completedAt: { type: Date },
+    warrantyClaim: {
+      type: new Schema(
+        {
+          description: { type: String, required: true, trim: true, maxlength: 2000 },
+          photoIds: [{ type: Schema.Types.ObjectId, ref: 'StoredFile' }],
+          status: { type: String, enum: WARRANTY_STATES, default: 'OPEN' },
+          createdAt: { type: Date, default: Date.now },
+          resolvedAt: Date,
+          note: { type: String, trim: true, maxlength: 1000 },
+        },
+        { _id: false }
+      ),
+    },
+    showcase: { type: Boolean, default: false, index: true },
     customerFeedback: {
       type: new Schema({ rating: { type: Number, min: 1, max: 5, required: true }, comment: String }, { _id: false }),
       select: false,

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { BadgeCheck, Clock, MapPin, MessageSquare, Star } from 'lucide-react';
+import { TrustBadges } from '@/components/trust/TrustBadges';
 import { chatHref, rupees } from '@/lib/bidding';
 
 interface OfferCardProps {
@@ -32,12 +33,17 @@ export function OfferCard({ bid, requestId, offeredBudget, busy, onAccept, onDec
             <Link href={`/dashboard/mechanics/${mechanic._id}`} className="font-bold text-slate-900 hover:underline">
               {mechanic.name || 'Mechanic'}
             </Link>
-            {mechanic.verificationStatus === 'VERIFIED' && (
+            {mechanic.verificationStatus === 'VERIFIED' && !mechanic.badges && (
               <span className="ml-1.5 text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-0.5">
                 <BadgeCheck className="w-3.5 h-3.5" /> Verified
               </span>
             )}
             {mechanic.workshopName && <p className="text-xs text-slate-500 truncate">{mechanic.workshopName}</p>}
+            {mechanic.badges?.length > 0 && (
+              <div className="mt-1">
+                <TrustBadges badges={mechanic.badges} />
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 mt-1">
               <span className="flex items-center gap-1 font-semibold">
                 <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />

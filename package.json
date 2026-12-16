@@ -1,0 +1,16 @@
+{
+  "name": "autoassist",
+  "private": true,
+  "description": "AutoAssist: run the API and the website from the project folder",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:api": "npm --prefix backend/express-api run dev",
+    "dev:web": "npm --prefix backend/nextjs-portal run dev",
+    "install:all": "npm --prefix backend/express-api install && npm --prefix backend/nextjs-portal install",
+    "test": "npm --prefix backend/express-api test",
+    "typecheck": "cd backend/express-api && npx tsc --noEmit && cd ../nextjs-portal && npm run typecheck"
+  },
+  "engines": {
+    "node": ">=20.11"
+  }
+}

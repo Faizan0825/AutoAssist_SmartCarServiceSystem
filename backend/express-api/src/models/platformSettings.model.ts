@@ -16,6 +16,8 @@ export interface IPlatformSettings {
   requirePhoneVerification: boolean;
   requireCertificate: boolean;
   cashEnabled: boolean;
+  /** Days after a paid repair in which the customer can claim a free fix of the same fault; 0 switches it off. */
+  warrantyDays: number;
   languages: string[];
   notificationTemplates: Record<string, { title?: string; body?: string }>;
   supportPhone: string;
@@ -38,6 +40,7 @@ const PlatformSettingsSchema = new Schema<IPlatformSettings>(
     requirePhoneVerification: { type: Boolean, default: false },
     requireCertificate: { type: Boolean, default: false },
     cashEnabled: { type: Boolean, default: true },
+    warrantyDays: { type: Number, default: 7, min: 0, max: 90 },
     languages: { type: [String], default: ['en', 'ur'] },
     notificationTemplates: { type: Schema.Types.Mixed, default: {} },
     supportPhone: { type: String, default: '', trim: true },

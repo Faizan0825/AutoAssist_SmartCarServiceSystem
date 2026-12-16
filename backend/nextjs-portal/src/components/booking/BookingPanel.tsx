@@ -9,6 +9,7 @@ import { fetchFromApi, postToApi, uploadFile } from '@/lib/api';
 import { chatHref, connectSocket, JOB_STEPS, rupees, STATUS, WORK_STATUSES } from '@/lib/bidding';
 import { useConfig } from '@/lib/config';
 import { currentUser } from '@/lib/session';
+import { WarrantyCard } from '@/components/trust/WarrantyCard';
 import { Invoice } from './Invoice';
 
 const input = 'w-full px-3 py-2 border border-slate-300 rounded-xl text-sm';
@@ -325,6 +326,8 @@ export function BookingPanel({ requestId, onChanged }: { requestId: string; onCh
           )}
         </section>
       )}
+
+      <WarrantyCard job={job} isCustomer={isCustomer} isMechanic={isMechanic} busy={busy} run={run} />
 
       {job.review ? (
         <section className={card}>
