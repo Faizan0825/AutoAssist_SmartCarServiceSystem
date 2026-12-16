@@ -90,6 +90,36 @@ describe('assistant', () => {
     }
   });
 
+  it('tries again when the model is busy, then uses the second model', async () => {
+    const { ENV } = await import('../src/config/environment.js');
+    const { RETRY_DELAYS_MS } = await import('../src/services/assistant.service.js');
+    const delays = [...RETRY_DELAYS_MS];
+    RETRY_DELAYS_MS.fill(0);
+    ENV.GEMINI_API_KEY = 'gemini-test-key';
+    const calls: any[] = [];
+    globalThis.fetch = (async (url: any, init?: any) => {
+      if (!String(url).startsWith('https://generativelanguage.googleapis.com')) return realFetch(url, init);
+      calls.push({ url: String(url), body: JSON.parse(init.body) });
+      if (!String(url).includes('/gemini-flash-latest:')) return new Response('{"error":{"status":"UNAVAILABLE"}}', { status: 503 });
+      return new Response(JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text: 'Hello' }] } }] }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      // A long earlier answer is allowed, and an answer at the start of the kept history is left out
+      const history = [
+        ...Array.from({ length: 5 }, (_, i) => [{ role: 'user', content: `q${i}` }, { role: 'assistant', content: 'a'.repeat(2500) }]).flat(),
+        { role: 'user', content: 'hello' },
+      ];
+      const reply = await ali.ok('POST', '/assistant', { messages: history });
+      assert.equal(reply.reply, 'Hello');
+      assert.equal(calls.length, 3);
+      assert.equal(calls[2].body.contents[0].role, 'user');
+      await ali.fails(400, 'POST', '/assistant', { messages: [{ role: 'user', content: 'x'.repeat(1501) }] });
+    } finally {
+      ENV.GEMINI_API_KEY = '';
+      RETRY_DELAYS_MS.splice(0, delays.length, ...delays);
+    }
+  });
+
   it('only lets mechanics ask about their verification', async () => {
     const mechanic = await register(server.url, 'Tariq Mahmood', 'MECHANIC');
     fakeModel('get_my_verification');

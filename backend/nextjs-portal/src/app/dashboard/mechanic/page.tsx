@@ -195,6 +195,10 @@ export default function MechanicJobsPage() {
   const hasCoords = coords?.length === 2;
   const place = hasCoords ? `${coords[1]},${coords[0]}` : selected?.address || '';
   const myLiveBid = selected && liveBidFor(selected._id);
+  // No price below what customers nearby usually pay at least; the server checks this too
+  const minOffer: number | null = selected?.priceGuide?.minOffer ?? null;
+  const budgetTooLow = !!minOffer && (selected?.offeredBudget || 0) < minOffer;
+  const offerTooLow = !!minOffer && total > 0 && total < minOffer;
 
   if (profile && !profile.isApproved) {
     return (
@@ -424,7 +428,13 @@ export default function MechanicJobsPage() {
                     </label>
                   </div>
 
-                  {selected.offeredBudget && (
+                  {minOffer && (
+                    <p className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-900">
+                      Lowest allowed offer: <strong>{rupees(minOffer)}</strong>. Customers nearby usually pay {rupees(selected.priceGuide.low)} to {rupees(selected.priceGuide.high)}.
+                    </p>
+                  )}
+
+                  {selected.offeredBudget && !budgetTooLow && (
                     <>
                       <button type="button" disabled={submitting} onClick={acceptPrice} className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-60">
                         <CheckCircle2 className="w-4 h-4" /> Accept {rupees(selected.offeredBudget)}
@@ -455,7 +465,8 @@ export default function MechanicJobsPage() {
                     <span className={labelClass}>Message to customer</span>
                     <textarea rows={2} maxLength={500} value={bidForm.note} onChange={updateBid('note')} placeholder="Genuine parts included" className={`${inputClass} resize-none`} />
                   </label>
-                  <button type="submit" disabled={submitting} className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-60">
+                  {offerTooLow && <p role="alert" className="text-sm text-rose-700">Your offer is below the lowest allowed price of {rupees(minOffer)}.</p>}
+                  <button type="submit" disabled={submitting || offerTooLow} className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-60">
                     <Send className="w-4 h-4" /> {submitting ? 'Sending…' : total > 0 ? `Send offer of ${rupees(total)}` : 'Send offer'}
                   </button>
                   <button type="button" disabled={submitting} onClick={declineRequest} className="w-full py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50 disabled:opacity-60">

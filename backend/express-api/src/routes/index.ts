@@ -11,6 +11,7 @@ import diagnosisRoutes from './diagnosis.routes.js';
 import fileRoutes from './file.routes.js';
 import notificationRoutes from './notification.routes.js';
 import paymentRoutes from './payment.routes.js';
+import placesRoutes from './places.routes.js';
 import repairHistoryRoutes from './repairHistory.routes.js';
 import reviewRoutes from './review.routes.js';
 import serviceRoutes from './service.routes.js';
@@ -32,6 +33,7 @@ apiRouter.use('/notifications', notificationRoutes);
 apiRouter.use('/complaints', complaintRoutes);
 apiRouter.use('/diagnosis', diagnosisRoutes);
 apiRouter.use('/parts', sparePartsRoutes);
+apiRouter.use('/places', placesRoutes);
 apiRouter.use('/reviews', reviewRoutes);
 apiRouter.use('/admin', adminRoutes);
 

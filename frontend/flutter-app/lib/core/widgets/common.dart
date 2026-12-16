@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
@@ -9,6 +10,7 @@ import '../format.dart';
 import '../l10n.dart';
 import '../models/models.dart';
 import '../network/api_client.dart';
+import '../session.dart';
 
 final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
@@ -628,36 +630,136 @@ class IconText extends StatelessWidget {
       ]);
 }
 
-/// A map with OpenStreetMap tiles. Tap it to choose a place when [onTap] is given.
-class AppMap extends StatelessWidget {
+/// A workshop, spare-parts shop or petrol station from OpenStreetMap, shown on the maps.
+typedef MapPlace = ({String id, String kind, String type, String name, LatLng point});
+
+/// The kinds of places on the maps: the English label, icon and colour of each.
+const Map<String, (String, IconData, Color)> mapPlaceKinds = {
+  'WORKSHOP': ('Workshop', Icons.build_rounded, AppColors.primary),
+  'PARTS': ('Spare parts', Icons.settings_rounded, AppColors.accent),
+  'FUEL': ('Petrol stations', Icons.local_gas_station_rounded, AppColors.success),
+};
+
+/// A map that shows only workshops, spare-parts shops and petrol stations, on a plain background without other shops.
+/// Tap it to choose a place when [onTap] is given.
+class AppMap extends StatefulWidget {
   final LatLng center;
   final double zoom;
   final List<({LatLng point, Color color, IconData icon, String label})> pins;
   final ValueChanged<LatLng>? onTap;
   final double height;
 
-  const AppMap({super.key, required this.center, this.zoom = 14, this.pins = const [], this.onTap, this.height = 220});
+  /// Off where the places would only be in the way.
+  final bool showPlaces;
+
+  const AppMap({super.key, required this.center, this.zoom = 14, this.pins = const [], this.onTap, this.height = 220, this.showPlaces = true});
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: SizedBox(
-          height: height,
-          child: Stack(children: [
-            FlutterMap(
-            key: ValueKey('${center.latitude},${center.longitude},${pins.length}'),
+  State<AppMap> createState() => _AppMapState();
+}
+
+class _AppMapState extends State<AppMap> {
+  /// Answers by area of about 1 km, kept while the app runs.
+  static final Map<String, Future<List<MapPlace>>> _areas = {};
+
+  final Set<String> _hidden = {};
+  final Map<String, MapPlace> _places = {};
+  Timer? _moved;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(widget.center);
+  }
+
+  @override
+  void didUpdateWidget(AppMap old) {
+    super.didUpdateWidget(old);
+    if (old.center != widget.center) _load(widget.center);
+  }
+
+  @override
+  void dispose() {
+    _moved?.cancel();
+    super.dispose();
+  }
+
+  static Future<List<MapPlace>> _fetch(double lat, double lng) async {
+    final data = await ApiClient.get('/places/nearby?lat=$lat&lng=$lng') as List;
+    return [
+      for (final p in data.cast<Map<String, dynamic>>())
+        (
+          id: p['id'] as String,
+          kind: p['kind'] as String,
+          type: p['type'] as String,
+          name: p['name'] as String,
+          point: LatLng((p['lat'] as num).toDouble(), (p['lng'] as num).toDouble()),
+        ),
+    ];
+  }
+
+  Future<void> _load(LatLng at) async {
+    if (!widget.showPlaces || Session.token == null) return;
+    final lat = (at.latitude * 100).round() / 100;
+    final lng = (at.longitude * 100).round() / 100;
+    final key = '$lat,$lng';
+    final answer = _areas[key] ??= _fetch(lat, lng);
+    try {
+      final places = await answer;
+      if (!mounted) return;
+      setState(() {
+        for (final place in places) {
+          _places[place.id] = place;
+        }
+      });
+    } catch (_) {
+      // The map works without the places; a later visit asks again
+      _areas.remove(key);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final places = _places.values.where((p) => mapPlaceKinds.containsKey(p.kind) && !_hidden.contains(p.kind)).toList();
+    final kindsShown = {for (final p in _places.values) p.kind};
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: SizedBox(
+        height: widget.height,
+        child: Stack(children: [
+          FlutterMap(
+            key: ValueKey('${widget.center.latitude},${widget.center.longitude},${widget.pins.length}'),
             options: MapOptions(
-              initialCenter: center,
-              initialZoom: zoom,
-              onTap: onTap == null ? null : (_, point) => onTap!(point),
+              initialCenter: widget.center,
+              initialZoom: widget.zoom,
+              onTap: widget.onTap == null ? null : (_, point) => widget.onTap!(point),
+              // Moving the map far enough loads the places of the new area
+              onPositionChanged: (camera, hasGesture) {
+                if (!hasGesture) return;
+                _moved?.cancel();
+                _moved = Timer(const Duration(milliseconds: 700), () => _load(camera.center));
+              },
             ),
             children: [
+              // A plain background: streets and areas, without restaurants, banks and other shops
               TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                urlTemplate: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+                subdomains: const ['a', 'b', 'c', 'd'],
+                retinaMode: RetinaMode.isHighDensity(context),
                 userAgentPackageName: 'pk.autoassist.app',
               ),
               MarkerLayer(markers: [
-                for (final pin in pins)
+                for (final place in places)
+                  Marker(
+                    point: place.point,
+                    width: 28,
+                    height: 28,
+                    child: Tooltip(
+                      message: place.name == place.type ? tr(place.type) : '${place.name}\n${tr(place.type)}',
+                      child: _PlaceDot(mapPlaceKinds[place.kind]!),
+                    ),
+                  ),
+                for (final pin in widget.pins)
                   Marker(
                     point: pin.point,
                     width: 44,
@@ -667,15 +769,82 @@ class AppMap extends StatelessWidget {
               ]),
             ],
           ),
-            const PositionedDirectional(
-              bottom: 0,
-              end: 0,
-              child: ColoredBox(
-                color: Color(0xCCFFFFFF),
-                child: Padding(padding: EdgeInsets.symmetric(horizontal: 4, vertical: 1), child: Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 10))),
-              ),
+          if (kindsShown.isNotEmpty)
+            PositionedDirectional(
+              top: 8,
+              start: 8,
+              end: 8,
+              child: Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final kind in mapPlaceKinds.keys)
+                  if (kindsShown.contains(kind))
+                    _PlaceFilter(
+                      label: tr(mapPlaceKinds[kind]!.$1),
+                      icon: mapPlaceKinds[kind]!.$2,
+                      color: mapPlaceKinds[kind]!.$3,
+                      on: !_hidden.contains(kind),
+                      onTap: () => setState(() => _hidden.contains(kind) ? _hidden.remove(kind) : _hidden.add(kind)),
+                    ),
+              ]),
             ),
-          ]),
+          const PositionedDirectional(
+            bottom: 0,
+            end: 0,
+            child: ColoredBox(
+              color: Color(0xCCFFFFFF),
+              child: Padding(padding: EdgeInsets.symmetric(horizontal: 4, vertical: 1), child: Text('© OpenStreetMap contributors © CARTO', style: TextStyle(fontSize: 10))),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _PlaceDot extends StatelessWidget {
+  final (String, IconData, Color) kind;
+  const _PlaceDot(this.kind);
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: kind.$3,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 2),
+          boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 3)],
+        ),
+        child: Center(child: Icon(kind.$2, color: Colors.white, size: 15)),
+      );
+}
+
+/// Switches one kind of place on or off.
+class _PlaceFilter extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+  final bool on;
+  final VoidCallback onTap;
+  const _PlaceFilter({required this.label, required this.icon, required this.color, required this.on, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        toggled: on,
+        child: Material(
+          color: on ? Colors.white : const Color(0xE6F1F5F9),
+          shape: StadiumBorder(side: BorderSide(color: on ? color : AppColors.border)),
+          elevation: on ? 1 : 0,
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 15, color: on ? color : AppColors.textSecondary),
+                const SizedBox(width: 4),
+                Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: on ? AppColors.textPrimary : AppColors.textSecondary)),
+              ]),
+            ),
+          ),
         ),
       );
 }

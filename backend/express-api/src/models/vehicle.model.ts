@@ -6,7 +6,8 @@ export interface IVehicle extends Omit<Document, 'model'> {
   userId: mongoose.Types.ObjectId;
   make: string;
   model: string;
-  year: number;
+  /** Missing only for cars from the workshop's old records, which did not note the year. */
+  year?: number;
   licensePlate: string;
   vin?: string;
   mileage: number;
@@ -24,7 +25,8 @@ const VehicleSchema = new Schema<IVehicle>(
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     make: { type: String, required: true, trim: true },
     model: { type: String, required: true, trim: true },
-    year: { type: Number, required: true },
+    // The apps always ask for the year; only imported workshop records come without one
+    year: { type: Number },
     licensePlate: { type: String, required: true, uppercase: true, trim: true, index: true },
     vin: { type: String, uppercase: true, trim: true },
     mileage: { type: Number, required: true, default: 0 },

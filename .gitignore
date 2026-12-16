@@ -70,3 +70,6 @@ desktop.ini
 
 # TypeScript incremental build
 *.tsbuildinfo
+
+# Workshop dataset: customers' names and phone numbers, never in the repository
+backend/express-api/data/

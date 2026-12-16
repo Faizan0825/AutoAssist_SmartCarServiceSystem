@@ -2,6 +2,7 @@ import { ENV } from '../config/environment.js';
 import { ServiceRequestModel } from '../models/serviceRequest.model.js';
 import { UserModel } from '../models/user.model.js';
 import { HttpError } from '../utils/httpError.js';
+import { logger } from '../utils/logger.js';
 
 export interface AssistantMessage {
   role: 'user' | 'assistant';
@@ -12,7 +13,7 @@ type Fetch = typeof fetch;
 
 /** Kept short on purpose: every word is paid for on every message. */
 const SYSTEM = `You are AutoAssist's assistant, inside a car repair marketplace in Pakistan.
-Language: detect the user's language from their last message and answer in it: English, Urdu (Urdu script), or Roman Urdu (Urdu in Latin letters). Be brief and friendly.
+Language: answer in the language of the user's LAST message only, never in the language of earlier messages: English question -> English answer; Urdu script -> Urdu script; Roman Urdu (Urdu in Latin letters, e.g. "meri gari") -> Roman Urdu. Be brief and friendly: at most about 120 words.
 How the app works:
 - Customer: add a request (problem, car, live GPS location or address, budget) -> nearby approved mechanics get it instantly and send offers -> customer compares offers, may counter, then books one mechanic -> mechanic travels (EN_ROUTE, ARRIVED), inspects, works (IN_PROGRESS), finishes (COMPLETED) -> customer pays cash and leaves a review. Customer can cancel before work starts. Location is only used for a request and only after permission.
 - Mechanic: apply with CNIC, face photo, CNIC front/back, workshop photos, a photo holding the CNIC in front of the workshop, workshop location and services. Staff approve or reject (with a reason). Only approved mechanics see requests and send offers.
@@ -86,6 +87,41 @@ export async function runTool(caller: Caller, name: string, input: any): Promise
   return { error: 'Unknown tool' };
 }
 
+/** Statuses that mean "busy or broken for a moment": the same call is tried again. */
+const PASSING = [429, 500, 502, 503, 504];
+export const RETRY_DELAYS_MS = [700, 2000];
+
+/**
+ * Calls the model's server and returns its answer. A busy server or a dropped connection is tried again
+ * after a short wait; [urlFor] gets the attempt number, so a last attempt can use another model.
+ */
+async function callModel(name: string, doFetch: Fetch, urlFor: (attempt: number) => string, init: RequestInit): Promise<any> {
+  let last = '';
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt - 1]));
+    let status = 0;
+    try {
+      const response = await doFetch(urlFor(attempt), { ...init, signal: AbortSignal.timeout(30_000) });
+      if (response.ok) return await response.json();
+      status = response.status;
+      last = `${status}: ${(await response.text()).slice(0, 200)}`;
+    } catch (error: any) {
+      last = String(error?.message).slice(0, 200);
+    }
+    if (status && !PASSING.includes(status)) break;
+  }
+  logger.warn(`[Assistant] ${name} failed: ${last}`);
+  if (last.startsWith('429')) throw new HttpError(503, 'The assistant is busy. Please try again in a minute.');
+  throw new HttpError(502, 'The assistant could not answer right now. Please try again.');
+}
+
+/** The last ten messages, starting with a question of the user, as both models require. */
+function recent(history: AssistantMessage[]): AssistantMessage[] {
+  const kept = history.slice(-10);
+  while (kept.length && kept[0].role !== 'user') kept.shift();
+  return kept;
+}
+
 export async function askAssistant(
   caller: Caller,
   history: AssistantMessage[],
@@ -94,14 +130,14 @@ export async function askAssistant(
 ): Promise<string> {
   const system = `${SYSTEM}\nThe user is a ${caller.role.toLowerCase()}${page ? ` currently on page ${page.slice(0, 80)}` : ''}.`;
   // Gemini when its key is set, otherwise Claude
-  if (ENV.GEMINI_API_KEY) return askGemini(caller, history, system, doFetch);
+  if (ENV.GEMINI_API_KEY) return askGemini(caller, recent(history), system, doFetch);
   if (!ENV.ANTHROPIC_API_KEY) {
     throw new HttpError(503, 'The assistant is not switched on yet. Please contact support.');
   }
-  const messages: any[] = history.slice(-10).map((m) => ({ role: m.role, content: m.content }));
+  const messages: any[] = recent(history).map((m) => ({ role: m.role, content: m.content }));
 
   for (let round = 0; round < 4; round++) {
-    const response = await doFetch(`${ENV.ANTHROPIC_BASE_URL}/v1/messages`, {
+    const body: any = await callModel('Claude', doFetch, () => `${ENV.ANTHROPIC_BASE_URL}/v1/messages`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -109,10 +145,7 @@ export async function askAssistant(
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({ model: ENV.ASSISTANT_MODEL, max_tokens: 500, system, tools: TOOLS, messages }),
-      signal: AbortSignal.timeout(25_000),
-    }).catch(() => null);
-    if (!response?.ok) throw new HttpError(502, 'The assistant could not answer right now. Please try again.');
-    const body: any = await response.json();
+    });
     const text = (body.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n').trim();
     const calls = (body.content || []).filter((b: any) => b.type === 'tool_use');
     if (body.stop_reason !== 'tool_use' || !calls.length) return text || '…';
@@ -142,11 +175,15 @@ const GEMINI_TOOLS = [
 ];
 
 async function askGemini(caller: Caller, history: AssistantMessage[], system: string, doFetch: Fetch): Promise<string> {
-  const contents: any[] = history.slice(-10).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
-  const url = `${ENV.GEMINI_BASE_URL}/v1beta/models/${encodeURIComponent(ENV.GEMINI_MODEL)}:generateContent`;
+  const contents: any[] = history.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+  // A model that is overloaded often stays so for minutes: the last attempt uses the second model
+  const urlFor = (attempt: number) => {
+    const model = attempt === RETRY_DELAYS_MS.length && ENV.GEMINI_FALLBACK_MODEL ? ENV.GEMINI_FALLBACK_MODEL : ENV.GEMINI_MODEL;
+    return `${ENV.GEMINI_BASE_URL}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  };
 
   for (let round = 0; round < 4; round++) {
-    const response = await doFetch(url, {
+    const body: any = await callModel('Gemini', doFetch, urlFor, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': ENV.GEMINI_API_KEY },
       body: JSON.stringify({
@@ -155,10 +192,7 @@ async function askGemini(caller: Caller, history: AssistantMessage[], system: st
         tools: GEMINI_TOOLS,
         generationConfig: { maxOutputTokens: 800, temperature: 0.3 },
       }),
-      signal: AbortSignal.timeout(30_000),
-    }).catch(() => null);
-    if (!response?.ok) throw new HttpError(502, 'The assistant could not answer right now. Please try again.');
-    const body: any = await response.json();
+    });
     const content = body.candidates?.[0]?.content;
     const parts: any[] = content?.parts || [];
     const calls = parts.filter((p) => p.functionCall);

@@ -29,8 +29,19 @@ export const ENV = {
   /** Google Gemini instead of Claude: used whenever this key is set. */
   GEMINI_API_KEY: env.GEMINI_API_KEY || '',
   GEMINI_MODEL: env.GEMINI_MODEL || 'gemini-flash-lite-latest',
+  /** Tried when the first model stays busy. Empty switches this off. */
+  GEMINI_FALLBACK_MODEL: env.GEMINI_FALLBACK_MODEL ?? 'gemini-flash-latest',
   GEMINI_BASE_URL: (env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com').replace(/\/+$/, ''),
   ANTHROPIC_BASE_URL: (env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/+$/, ''),
+  /** Finds the address of a point on the map. Empty switches it off. */
+  NOMINATIM_URL: env.NOMINATIM_URL ?? (env.NODE_ENV === 'test' ? '' : 'https://nominatim.openstreetmap.org/reverse'),
+  /** OpenStreetMap search servers for workshops, spare-parts shops and emergency places on the app maps, tried in turn. Empty switches it off. */
+  OVERPASS_URLS: list(
+    env.OVERPASS_URL ??
+      (env.NODE_ENV === 'test'
+        ? ''
+        : 'https://overpass-api.de/api/interpreter,https://overpass.private.coffee/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter')
+  ),
 };
 
 const WEAK_SECRETS = ['development_only_secret', 'fallback_secret_key_autoassist', 'super_secret_jwt_key_autoassist_2026'];

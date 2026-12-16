@@ -1,5 +1,6 @@
 import { PaymentModel } from '../models/payment.model.js';
 import { haversineDistanceKm } from '../utils/distance.js';
+import { HttpError } from '../utils/httpError.js';
 
 /** Fewer paid repairs than this say nothing about a price, so no price is judged. */
 export const ENOUGH_PRICES = 10;
@@ -34,6 +35,33 @@ export function priceStats(prices: number[]): PriceStats | null {
 
 export const judgePrice = (price: number, stats: PriceStats): 'HIGH' | 'LOW' | 'USUAL' =>
   price > stats.upperFence ? 'HIGH' : price < stats.lowerFence ? 'LOW' : 'USUAL';
+
+/**
+ * The lowest price that may be agreed for a repair, so that mechanics don't work at a loss: the price that three
+ * of four customers nearby paid more than, rounded down to Rs. 100. Without enough paid repairs there is none.
+ */
+export const minimumOfferOf = (stats: PriceStats | null): number | null => (stats && Math.floor(stats.low / 100) * 100) || null;
+
+/** Positions about 10 km apart share one price lookup, so the price shown and the price checked are the same. */
+export const areaOf = (position?: number[]): number[] | undefined =>
+  position?.length === 2 ? position.map((value) => Math.round(value * 10) / 10) : undefined;
+
+export async function minimumOffer(serviceCategory: string, position?: number[]): Promise<number | null> {
+  return minimumOfferOf(priceStats(await comparablePrices(serviceCategory, areaOf(position))));
+}
+
+/** Refuses a price below the minimum. [who] is the side that named the price. */
+export function assertMinimumOffer(amount: number, minimum: number | null, who: 'MECHANIC' | 'CUSTOMER'): void {
+  if (!minimum || amount >= minimum) return;
+  const price = `Rs. ${minimum.toLocaleString('en-US')}`;
+  throw new HttpError(
+    400,
+    who === 'MECHANIC'
+      ? `The lowest price for this repair here is ${price}, from what customers nearby paid. Please offer at least ${price}.`
+      : `Mechanics here can't do this repair for less than ${price}. Please suggest at least ${price}.`,
+    { minimumOffer: minimum }
+  );
+}
 
 /**
  * What customers really paid for this kind of repair in the last year: only payments that were confirmed, without

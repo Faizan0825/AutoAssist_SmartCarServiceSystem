@@ -60,8 +60,21 @@ export async function connectDatabase(): Promise<void> {
   await prepareCatalog();
   if (usesTemporaryDatabase() && ENV.NODE_ENV !== 'test') {
     const { seedDemoData } = await import('./devSeed.js');
-    await seedDemoData();
+    if (await seedDemoData()) await loadWorkshopSample();
   }
+}
+
+/** The workshop's real job records, when the sheet is in data/, so the temporary database shows them too. */
+async function loadWorkshopSample(): Promise<void> {
+  const { readFile } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  // src/config and dist/config are both two folders below the API's own folder
+  const sheet = await readFile(join(__dirname, '..', '..', 'data', 'workshop_jobs_raw.csv'), 'utf8').catch(() => null);
+  if (!sheet) return;
+  const { readWorkshopSheet } = await import('../import/workshopRecords.js');
+  const { loadWorkshopJobs } = await import('../import/loadWorkshop.js');
+  const summary = await loadWorkshopJobs(readWorkshopSheet(sheet).jobs);
+  logger.info(`[Demo data] Workshop records: ${summary.paidJobs} paid jobs of ${summary.mechanics} mechanics for ${summary.customers} customers`);
 }
 
 export async function disconnectDatabase(): Promise<void> {

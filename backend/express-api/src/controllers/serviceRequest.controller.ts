@@ -163,7 +163,7 @@ export class ServiceRequestController {
       customerId: userId,
       vehicleId: car._id,
       requestNumber: await nextNumber('AA'),
-      carModelName: data.carModelName || `${car.year} ${car.make} ${car.model}`,
+      carModelName: data.carModelName || [car.year, car.make, car.model].filter(Boolean).join(' '),
       ...(coordinates && { location: { type: 'Point', coordinates } }),
       expiresAt: await deadline(expiresInMinutes),
       statusHistory: [{ status: 'OPEN', at: new Date(), byId: userId }],

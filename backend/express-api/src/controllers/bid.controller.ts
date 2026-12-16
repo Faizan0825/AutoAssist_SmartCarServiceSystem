@@ -7,6 +7,7 @@ import { IServiceRequest, ServiceRequestModel } from '../models/serviceRequest.m
 import { UserModel } from '../models/user.model.js';
 import { acceptOffer, announce, carName } from '../services/booking.service.js';
 import { notify } from '../services/notification.service.js';
+import { assertMinimumOffer, minimumOffer } from '../services/pricing.service.js';
 import { assertContactVerified, objectId, PUBLIC_MECHANIC_FIELDS } from '../services/profile.service.js';
 import { rankOffers } from '../services/recommendation.service.js';
 import { mechanicCanView, suits } from '../services/requestAccess.service.js';
@@ -90,6 +91,16 @@ async function ownRequest(customerId: string, bidId: string) {
   if (!bid || !(await ServiceRequestModel.exists({ _id: bid.requestId, customerId }))) {
     throw new HttpError(404, 'Offer not found');
   }
+  return bid.requestId;
+}
+
+/** The lowest price that may be agreed for this request, from what customers nearby paid; null when unknown. */
+async function minimumFor(request: unknown): Promise<number | null> {
+  const found =
+    request && typeof request === 'object' && 'serviceCategory' in request
+      ? (request as IServiceRequest)
+      : await ServiceRequestModel.findById(request).select('serviceCategory location').lean();
+  return found ? minimumOffer(found.serviceCategory, found.location?.coordinates) : null;
 }
 
 export class BidController {
@@ -103,6 +114,7 @@ export class BidController {
       throw new HttpError(409, `You already have ${settings.maxActiveJobs} active jobs. Finish one first.`);
     }
     await assertContactVerified(mechanicId);
+    const minimum = await minimumFor(requestId);
 
     const { bid, request } = await inTransaction(async (session) => {
       // Writing to the request makes this wait for, or fail after, a booking made at the same moment
@@ -121,6 +133,7 @@ export class BidController {
       }
       if (existing?.status === 'PENDING') throw new HttpError(409, 'You have already sent an offer for this job');
       const offer = priced(input, request);
+      assertMinimumOffer(offer.totalCost, minimum, 'MECHANIC');
       // After a declined, withdrawn or expired offer a new one can be sent; the history stays
       const bid = await BidModel.findOneAndUpdate(
         { requestId, mechanicId },
@@ -150,6 +163,7 @@ export class BidController {
     const open = current && (await ServiceRequestModel.findById(current.requestId));
     if (!open) throw new HttpError(404, 'Offer not found');
     const offer = priced(req.body, open);
+    assertMinimumOffer(offer.totalCost, await minimumFor(open), 'MECHANIC');
     const { bid, request } = await changeOffer({ _id: req.params.bidId, mechanicId: req.user!.id }, () => ({
       ...offer,
       $unset: { counterAmount: 1, counterNote: 1 },
@@ -175,7 +189,8 @@ export class BidController {
   static async counterOffer(req: AuthenticatedRequest, res: Response) {
     const { amount } = req.body;
     const note = req.body.note && maskContacts(req.body.note);
-    await ownRequest(req.user!.id, req.params.bidId);
+    const requestId = await ownRequest(req.user!.id, req.params.bidId);
+    assertMinimumOffer(amount, await minimumFor(requestId), 'CUSTOMER');
     const { bid, request } = await changeOffer({ _id: req.params.bidId }, (current) => {
       if (amount === current.totalCost) throw new HttpError(400, 'This is already the price of the offer');
       return { counterAmount: amount, counterNote: note, $push: history('CUSTOMER', 'COUNTER', amount, note) };
@@ -192,6 +207,10 @@ export class BidController {
 
   static async answerCounter(req: AuthenticatedRequest, res: Response) {
     const { accept, amount } = req.body as { accept: boolean; amount: number };
+    if (accept) {
+      const own = await BidModel.findOne({ _id: req.params.bidId, mechanicId: req.user!.id }).select('requestId');
+      if (own) assertMinimumOffer(amount, await minimumFor(own.requestId), 'MECHANIC');
+    }
     const { bid, request } = await changeOffer({ _id: req.params.bidId, mechanicId: req.user!.id }, (current) => {
       if (!current.counterAmount) throw new HttpError(409, 'There is no suggested price to answer');
       if (current.counterAmount !== amount) {

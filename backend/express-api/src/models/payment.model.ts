@@ -1,8 +1,11 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 import { jsonOptions } from '../utils/modelJson.js';
 
+/** How customers can pay in the apps. */
 export const PAYMENT_METHODS = ['CASH', 'EASYPAISA', 'JAZZCASH'] as const;
-export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/** Also card and bank transfer, which only appear in the workshop's own records from before the app. */
+export const RECORDED_PAYMENT_METHODS = [...PAYMENT_METHODS, 'CARD', 'BANK_TRANSFER'] as const;
+export type PaymentMethod = (typeof RECORDED_PAYMENT_METHODS)[number];
 export type PaymentStatus = 'PENDING' | 'AWAITING_MECHANIC' | 'PAID' | 'REFUNDED';
 
 /** Invoice, payment, commission and refund of one finished job. Amounts are whole rupees. */
@@ -51,7 +54,7 @@ const PaymentSchema = new Schema<IPayment>(
     commission: amount,
     mechanicNet: amount,
     commissionSettledAt: { type: Date },
-    method: { type: String, enum: PAYMENT_METHODS },
+    method: { type: String, enum: RECORDED_PAYMENT_METHODS },
     status: {
       type: String,
       enum: ['PENDING', 'AWAITING_MECHANIC', 'PAID', 'REFUNDED'],

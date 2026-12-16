@@ -654,11 +654,11 @@ describe('AutoAssist marketplace', () => {
     await admin.ok('PATCH', '/admin/settings', { requirePhoneVerification: false });
     await admin.fails(400, 'PATCH', '/admin/settings', { minOfferMinutes: 500 });
     assert.equal((await nobody.ok('GET', '/config')).serviceFee, 50);
-    const category = await admin.ok('POST', '/admin/categories', { key: 'body_work', name: 'Body work' });
-    assert.ok((await nobody.ok('GET', '/config')).categories.some((c: any) => c.key === 'BODY_WORK'));
+    const category = await admin.ok('POST', '/admin/categories', { key: 'car_wash', name: 'Car wash' });
+    assert.ok((await nobody.ok('GET', '/config')).categories.some((c: any) => c.key === 'CAR_WASH'));
     await admin.ok('PATCH', `/admin/categories/${category.id}`, { isActive: false });
-    await ali.fails(400, 'POST', '/requests', newRequest({ serviceCategory: 'BODY_WORK' }));
-    assert.equal((await nobody.ok('GET', '/config')).categories.some((c: any) => c.key === 'BODY_WORK'), false);
+    await ali.fails(400, 'POST', '/requests', newRequest({ serviceCategory: 'CAR_WASH' }));
+    assert.equal((await nobody.ok('GET', '/config')).categories.some((c: any) => c.key === 'CAR_WASH'), false);
   });
 
   it('files: wrong types are refused, whatever they are called', async () => {

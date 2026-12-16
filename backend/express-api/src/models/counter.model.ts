@@ -13,3 +13,11 @@ export async function nextNumber(prefix: 'AA' | 'INV' | 'TKT', session?: ClientS
   );
   return `${prefix}-${String(1000 + counter!.value).padStart(6, '0')}`;
 }
+
+/** [count] numbers in a row with one database call, for loading many records at once. */
+export async function reserveNumbers(prefix: 'AA' | 'INV', count: number): Promise<string[]> {
+  if (count <= 0) return [];
+  const counter = await CounterModel.findByIdAndUpdate(prefix, { $inc: { value: count } }, { upsert: true, new: true });
+  const first = counter!.value - count + 1;
+  return Array.from({ length: count }, (_, index) => `${prefix}-${String(1000 + first + index).padStart(6, '0')}`);
+}

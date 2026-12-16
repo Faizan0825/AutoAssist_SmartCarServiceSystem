@@ -129,6 +129,17 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> with LiveReload {
   String? _error;
   String? _notice;
 
+  /// The customer's price can be taken only when it is not below the lowest allowed offer; the server checks this too.
+  bool get _canAcceptPrice {
+    final r = _request;
+    return r?.price != null && (r!.minOffer == null || r.price! >= r.minOffer!);
+  }
+
+  bool get _belowMinimum {
+    final min = _request?.minOffer;
+    return min != null && _total > 0 && _total < min;
+  }
+
   num get _total => (num.tryParse(_labour.text.trim()) ?? 0) + (num.tryParse(_parts.text.trim()) ?? 0) + (num.tryParse(_inspection.text.trim()) ?? 0);
 
   @override
@@ -287,8 +298,27 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> with LiveReload {
                     const SizedBox(width: 10),
                     Expanded(child: field(_repair, tr('Repair takes (min)'), type: TextInputType.number, validator: _minutes(5))),
                   ]),
-                  // With a customer price the mechanic first chooses: take it, or name their own
-                  if (r.price != null && !_editing) ...[
+                  if (r.minOffer != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: AppColors.warningSoft, borderRadius: BorderRadius.circular(14)),
+                      child: Row(children: [
+                        const Icon(Icons.price_check_rounded, color: AppColors.warningText),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            tr('Lowest allowed offer: {min}. Customers nearby usually pay {low} to {high}.',
+                                {'min': rupees(r.minOffer), 'low': rupees(r.usualLow), 'high': rupees(r.usualHigh)}),
+                            style: const TextStyle(color: AppColors.warningText, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ]),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  // With a customer price the mechanic first chooses: take it, or name their own.
+                  // A customer price below the lowest allowed offer can't be taken.
+                  if (_canAcceptPrice && !_editing) ...[
                     FilledButton.icon(
                       onPressed: _busy ? null : _acceptPrice,
                       icon: const Icon(Icons.check_rounded),
@@ -302,7 +332,7 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> with LiveReload {
                     ),
                     const SizedBox(height: 14),
                   ],
-                  if (_editing || _ownPrice || r.price == null) ...[
+                  if (_editing || _ownPrice || !_canAcceptPrice) ...[
                   Row(children: [
                     Expanded(child: field(_labour, tr('Labour (Rs.)'), type: TextInputType.number, onChanged: (_) => setState(() {}), validator: _money(required: true))),
                     const SizedBox(width: 8),
@@ -321,8 +351,14 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> with LiveReload {
                   ),
                   SwitchListTile(contentPadding: EdgeInsets.zero, value: _partsIncluded, onChanged: (v) => setState(() => _partsIncluded = v), title: Text(tr('The price includes the parts'))),
                   field(_note, tr('Message to customer'), maxLines: 2, maxLength: 500, hint: tr('Genuine parts included')),
+                  if (_belowMinimum)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(tr('Your offer is below the lowest allowed price of {price}.', {'price': rupees(r.minOffer)}),
+                          style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w600)),
+                    ),
                   FilledButton(
-                    onPressed: _busy ? null : _sendOffer,
+                    onPressed: _busy || _belowMinimum ? null : _sendOffer,
                     child: Text(_busy ? tr('Sending…') : _total > 0 ? tr('Send offer of {price}', {'price': rupees(_total)}) : tr('Send offer')),
                   ),
                   if (_editing) TextButton(onPressed: () => setState(() => _editing = false), child: Text(tr('Go back'))),

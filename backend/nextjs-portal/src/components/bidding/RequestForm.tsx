@@ -20,7 +20,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { fetchFromApi } from '@/lib/api';
-import { CAR_STARTS, rupees, PROBLEM_STARTED } from '@/lib/bidding';
+import { CAR_STARTS, rupees } from '@/lib/bidding';
 import { useConfig } from '@/lib/config';
 
 const CATEGORY_ICONS: Record<string, React.ElementType> = {
@@ -80,12 +80,11 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
   const [details, setDetails] = useState('');
   const [carStarts, setCarStarts] = useState('');
   const [canDrive, setCanDrive] = useState('');
-  const [guide, setGuide] = useState<{ low: number; high: number } | null>(null);
+  const [guide, setGuide] = useState<{ low: number; high: number; minOffer?: number | null } | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
 
   const [address, setAddress] = useState('');
   const [landmark, setLandmark] = useState('');
-  const [problemStarted, setProblemStarted] = useState('');
   const [coords, setCoords] = useState<[number, number] | null>(null);
   const [locating, setLocating] = useState(false);
   const [phone, setPhone] = useState('');
@@ -142,6 +141,14 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
         setCoords(next);
         setLocating(false);
         onLocationChange({ address, coords: next });
+        // The address of that place is filled in; the customer can still change it
+        fetchFromApi<{ address: string } | null>(`/places/address?lat=${next[1]}&lng=${next[0]}`)
+          .then((found) => {
+            if (!found?.address) return;
+            setAddress(found.address);
+            onLocationChange({ address: found.address, coords: next });
+          })
+          .catch(() => {});
       },
       () => {
         setLocating(false);
@@ -172,7 +179,6 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
           mediaUrls: photos,
           address: address.trim(),
           landmark: landmark.trim(),
-          problemStarted: problemStarted || undefined,
           coordinates: coords || undefined,
           contactPhone: phone.trim(),
           offeredBudget: Number(offer),
@@ -475,26 +481,6 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
             <span className={labelClass}>Landmark (optional)</span>
             <input maxLength={200} value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Opposite the petrol station" className={inputClass} />
           </label>
-          <div>
-            <span className={labelClass}>When did the problem start?</span>
-            <div className="flex flex-wrap gap-2">
-              {Object.entries(PROBLEM_STARTED).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={problemStarted === value}
-                  onClick={() => setProblemStarted(problemStarted === value ? '' : value)}
-                  className={`px-3 py-2 rounded-xl border text-sm font-semibold transition ${
-                    problemStarted === value
-                      ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
-                      : 'border-slate-200 text-slate-600 hover:border-slate-300'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
           <label className="block">
             <span className={labelClass}>Mobile number *</span>
             <input required type="tel" minLength={10} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0300 1234567" className={inputClass} />
@@ -528,6 +514,11 @@ export function RequestForm({ vehicles, onCreated, onLocationChange }: RequestFo
                 +500
               </button>
             </div>
+            {guide?.minOffer && Number(offer) > 0 && Number(offer) < guide.minOffer && (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">
+                Mechanics here can&apos;t go below {rupees(guide.minOffer)} for this repair, so they will send their own price.
+              </p>
+            )}
             <label className="flex items-center justify-between text-xs text-emerald-900 font-medium">
               Collect offers for
               <select value={minutes} onChange={(e) => setMinutes(e.target.value)} className="px-2 py-1.5 rounded-lg border border-emerald-300 bg-white">

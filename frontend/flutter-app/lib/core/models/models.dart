@@ -180,6 +180,11 @@ class RepairRequest {
   final num? searchRadiusKm;
   final bool isUrgent;
 
+  /// What customers nearby usually paid, and the lowest price a mechanic may offer. Null without enough paid repairs.
+  final num? usualLow;
+  final num? usualHigh;
+  final num? minOffer;
+
   RepairRequest.fromJson(Json json)
       : raw = json,
         id = idOf(json),
@@ -194,6 +199,9 @@ class RepairRequest {
         canDrive = json['canDrive'],
         contactPhone = json['contactPhone'] ?? _object(json['customerId'])?['phone'],
         price = json['offeredBudget'],
+        usualLow = _object(json['priceGuide'])?['low'],
+        usualHigh = _object(json['priceGuide'])?['high'],
+        minOffer = _object(json['priceGuide'])?['minOffer'],
         originalPrice = json['originalPrice'],
         agreedPrice = json['agreedPrice'],
         serviceFee = json['serviceFee'],

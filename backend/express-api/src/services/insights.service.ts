@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { ServiceRequestModel } from '../models/serviceRequest.model.js';
-import { comparablePrices, judgePrice, priceStats, PriceStats } from './pricing.service.js';
+import { areaOf, comparablePrices, judgePrice, minimumOfferOf, priceStats, PriceStats } from './pricing.service.js';
 import { idOf } from './requestAccess.service.js';
 
 export interface CustomerRating {
@@ -29,6 +29,8 @@ export interface PriceGuide {
   median: number;
   high: number;
   repairs: number;
+  /** No offer may be lower than this. */
+  minOffer: number | null;
 }
 
 const round = (value: number) => Math.round(value / 100) * 100;
@@ -39,6 +41,7 @@ export const toGuide = (stats: PriceStats): PriceGuide => ({
   median: round(stats.median),
   high: round(stats.high),
   repairs: stats.repairs,
+  minOffer: minimumOfferOf(stats),
 });
 
 /**
@@ -48,8 +51,8 @@ export const toGuide = (stats: PriceStats): PriceGuide => ({
 export function priceGuideCache() {
   const cache = new Map<string, Promise<PriceStats | null>>();
   return (category: string, position?: number[]) => {
-    const near = position?.length === 2 ? position : undefined;
-    const key = `${category}|${near ? near.map((value) => value.toFixed(1)).join(',') : ''}`;
+    const near = areaOf(position);
+    const key = `${category}|${near ? near.join(',') : ''}`;
     if (!cache.has(key)) cache.set(key, comparablePrices(category, near).then(priceStats));
     return cache.get(key)!;
   };

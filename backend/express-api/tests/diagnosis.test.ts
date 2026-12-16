@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { DIAGNOSIS_RULES } from '../src/config/diagnosisRules.js';
 import { highestSeverity, matchRules, words } from '../src/services/diagnosis.service.js';
-import { judgePrice, priceStats } from '../src/services/pricing.service.js';
+import { assertMinimumOffer, judgePrice, minimumOfferOf, priceStats } from '../src/services/pricing.service.js';
 import { PriorityQueue } from '../src/utils/priorityQueue.js';
 
 const rules = DIAGNOSIS_RULES as any[];
@@ -39,5 +39,16 @@ describe('unusual prices', () => {
     assert.equal(judgePrice(5600, stats), 'USUAL');
     assert.equal(judgePrice(12000, stats), 'HIGH');
     assert.equal(judgePrice(1000, stats), 'LOW');
+  });
+
+  it('sets the lowest offer at the lower quarter of paid prices, rounded down', () => {
+    const stats = priceStats([4000, 4200, 4400, 4600, 4800, 5000, 5200, 5400, 5600, 50000])!;
+    // The lower quarter is 4450
+    assert.equal(minimumOfferOf(stats), 4400);
+    assert.equal(minimumOfferOf(null), null);
+    assert.doesNotThrow(() => assertMinimumOffer(4400, 4400, 'MECHANIC'));
+    assert.doesNotThrow(() => assertMinimumOffer(100, null, 'MECHANIC'));
+    assert.throws(() => assertMinimumOffer(4399, 4400, 'MECHANIC'), /at least Rs\. 4,400/);
+    assert.throws(() => assertMinimumOffer(3000, 4400, 'CUSTOMER'), /Mechanics here can't/);
   });
 });

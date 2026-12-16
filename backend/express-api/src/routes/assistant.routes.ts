@@ -14,7 +14,12 @@ router.post(
   messageLimit,
   validate(
     z.object({
-      messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(1500) })).min(1).max(20),
+      // Answers can be longer than questions; a long answer must not block the next question
+      messages: z
+        .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(6000) }))
+        .min(1)
+        .max(20)
+        .refine((list) => list.every((m) => m.role !== 'user' || m.content.length <= 1500), 'A question can be at most 1500 characters'),
       page: z.string().max(80).optional(),
     })
   ),

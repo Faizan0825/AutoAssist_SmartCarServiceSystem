@@ -66,9 +66,12 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   final _photos = <Uint8List>[];
   LatLng? _point;
   String _area = '';
-  String? _started;
+  bool _findingAddress = false;
+
+  /// Only the answer for the last chosen point fills in the address.
+  int _addressLookup = 0;
   int _minutes = 30;
-  ({num low, num high})? _guide;
+  ({num low, num high, num? minOffer})? _guide;
   bool _busy = false;
   bool _locating = false;
   String? _error;
@@ -111,7 +114,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     try {
       final data = await ApiClient.get('/requests/price-guide?category=$category${_point == null ? '' : '&lng=${_point!.longitude}&lat=${_point!.latitude}'}');
       if (!mounted || _category != category) return;
-      setState(() => _guide = data is Map ? (low: data['low'] as num, high: data['high'] as num) : null);
+      setState(() => _guide = data is Map ? (low: data['low'] as num, high: data['high'] as num, minOffer: data['minOffer'] as num?) : null);
     } catch (_) {
       // No guide is shown
     }
@@ -120,11 +123,28 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   Future<void> _useGps() async {
     setState(() => _locating = true);
     final point = await currentPosition();
-    if (mounted) {
-      setState(() {
-        _locating = false;
-        if (point != null) _point = point;
-      });
+    if (!mounted) return;
+    setState(() => _locating = false);
+    if (point != null) _choose(point);
+  }
+
+  /// Puts the pin on [point] and fills in the address of that place; the customer can still change it.
+  Future<void> _choose(LatLng point) async {
+    final ticket = ++_addressLookup;
+    setState(() {
+      _point = point;
+      _findingAddress = true;
+    });
+    if (_category != null) _loadGuide(_category!);
+    try {
+      final data = await ApiClient.get('/places/address?lat=${point.latitude}&lng=${point.longitude}');
+      if (!mounted || ticket != _addressLookup || data is! Map) return;
+      _address.text = data['address'] as String;
+      if ((data['area'] as String? ?? '').isNotEmpty) _area = data['area'] as String;
+    } catch (_) {
+      // The customer types the address
+    } finally {
+      if (mounted && ticket == _addressLookup) setState(() => _findingAddress = false);
     }
   }
 
@@ -185,7 +205,6 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         if (_point != null) 'coordinates': [_point!.longitude, _point!.latitude],
         'contactPhone': _phone.text.trim(),
         'attachmentIds': ids,
-        if (_started != null) 'problemStarted': _started,
         if (_offer.text.trim().isNotEmpty) 'offeredBudget': int.parse(_offer.text.trim()),
         'expiresInMinutes': _minutes,
       });
@@ -445,10 +464,11 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           zoom: _point == null ? 11 : 15,
           height: 220,
           pins: [if (_point != null) (point: _point!, color: AppColors.danger, icon: Icons.location_on_rounded, label: tr('Your place'))],
-          onTap: (point) => setState(() => _point = point),
+          onTap: _choose,
         ),
         const SizedBox(height: 6),
-        Text(tr('Tap the map to place the pin where your car is.'), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+        Text(_findingAddress ? tr('Finding the address…') : tr('Tap the map to place the pin where your car is.'),
+            style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
           FilledButton.icon(
@@ -460,10 +480,10 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           for (final area in config.areas.where((a) => a.zone.isEmpty).take(6))
             ActionChip(
               label: Text(area.city),
-              onPressed: () => setState(() {
-                _point = LatLng(area.lat, area.lng);
+              onPressed: () {
+                _choose(LatLng(area.lat, area.lng));
                 _area = area.label;
-              }),
+              },
             ),
         ]),
         const SizedBox(height: 16),
@@ -475,13 +495,6 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           padding: const EdgeInsets.only(bottom: 14),
           child: Text(tr('Only the mechanic you book can see your number and exact address.'), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
         ),
-        Text(tr('When did the problem start?'), style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final entry in problemStartedLabels.entries)
-            ChoiceChip(label: Text(tr(entry.value)), selected: _started == entry.key, onSelected: (on) => setState(() => _started = on ? entry.key : null)),
-        ]),
-        const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(18)),
@@ -513,6 +526,23 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
               const SizedBox(width: 8),
               OutlinedButton(onPressed: () => _stepOffer(500), child: const Text('+500')),
             ]),
+            // Mechanics can't take a price below the lowest allowed offer
+            ValueListenableBuilder(
+              valueListenable: _offer,
+              builder: (context, value, _) {
+                final min = _guide?.minOffer;
+                final price = int.tryParse(value.text.trim());
+                if (min == null || price == null || price < 1 || price >= min) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    tr("Mechanics here can't go below {price} for this repair, so they will send their own price.", {'price': rupees(min)}),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.warningText, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                );
+              },
+            ),
             const SizedBox(height: 12),
             Text(tr('Collect offers for'), style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primaryText)),
             const SizedBox(height: 6),
@@ -544,7 +574,6 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         line(tr('Photos'), _photos.isEmpty ? '' : '${_photos.length}'),
         line(tr('Address'), [_address.text.trim(), _landmark.text.trim()].where((s) => s.isNotEmpty).join(', ')),
         line(tr('Position'), _point == null ? tr('Not shared') : tr('Pin on the map')),
-        if (_started != null) line(tr('Started'), tr(problemStartedLabels[_started]!)),
         line(tr('Your price'), _offer.text.trim().isEmpty ? '' : rupees(int.tryParse(_offer.text.trim()))),
         line(tr('Offers for'), duration(_minutes)),
       ]),

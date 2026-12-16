@@ -43,6 +43,14 @@ export const DEFAULT_CATEGORIES = [
     symptoms: s(['Car cannot move', 'گاڑی چل نہیں سکتی'], ['Accident', 'حادثہ'], ['Move to a workshop', 'ورکشاپ تک لے جانا']),
   },
   {
+    key: 'SUSPENSION', name: 'Suspension', nameUr: 'سسپنشن', icon: 'suspension',
+    symptoms: s(['Knocking on speed breakers', 'اسپیڈ بریکر پر کھٹ کھٹ'], ['Noise over bumps', 'جھٹکوں پر آواز'], ['Car leans or wobbles', 'گاڑی ڈولتی ہے'], ['Shock absorbers', 'شاک ابزاربر']),
+  },
+  {
+    key: 'BODY_WORK', name: 'Denting and painting', nameUr: 'ڈینٹنگ پینٹنگ', icon: 'body',
+    symptoms: s(['Dent', 'ڈینٹ'], ['Scratches', 'خراشیں'], ['Bumper damage', 'بمپر خراب ہے'], ['Paint work', 'پینٹ کا کام']),
+  },
+  {
     key: 'EMERGENCY_ROADSIDE_ASSISTANCE', name: 'Roadside emergency', nameUr: 'ہنگامی مدد', icon: 'emergency', isEmergency: true,
     symptoms: s(['Breakdown', 'گاڑی بند ہو گئی'], ['Dead battery', 'بیٹری ختم'], ['Flat tyre', 'ٹائر پنکچر'], ['Out of fuel', 'ایندھن ختم'], ['Towing', 'ٹوئنگ'], ['Locked out', 'چابی اندر رہ گئی'], ['Other', 'دیگر']),
   },
