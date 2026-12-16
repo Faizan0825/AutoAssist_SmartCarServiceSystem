@@ -57,9 +57,16 @@ export const PlatformSettingsModel: Model<IPlatformSettings> =
 
 /** The single settings document, created with the defaults the first time. */
 export async function getSettings(): Promise<IPlatformSettings> {
-  return PlatformSettingsModel.findByIdAndUpdate(
+  const settings: any = await PlatformSettingsModel.findByIdAndUpdate(
     'platform',
     {},
     { upsert: true, new: true, setDefaultsOnInsert: true }
-  ).lean() as unknown as Promise<IPlatformSettings>;
+  ).lean();
+  // A setting added in a later version is missing from an older database: it takes its default
+  PlatformSettingsModel.schema.eachPath((path, type: any) => {
+    if (!path.includes('.') && settings[path] === undefined && type.defaultValue !== undefined) {
+      settings[path] = typeof type.defaultValue === 'function' ? type.defaultValue() : type.defaultValue;
+    }
+  });
+  return settings as IPlatformSettings;
 }

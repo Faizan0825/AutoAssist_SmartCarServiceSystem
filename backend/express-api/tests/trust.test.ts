@@ -35,6 +35,13 @@ describe('trust and warranty', () => {
     return String(request._id);
   }
 
+  it('gives a database from before the warranty the default warranty days', async () => {
+    const { PlatformSettingsModel } = await import('../src/models/platformSettings.model.js');
+    await PlatformSettingsModel.collection.updateOne({ _id: 'platform' as any }, { $unset: { warrantyDays: '' } }, { upsert: true });
+    const config = await new Person(server.url).ok('GET', '/config');
+    assert.equal(config.warrantyDays, 7);
+  });
+
   it('lets the customer claim the warranty once, and the mechanic fix it', async () => {
     const ali = await register(server.url, 'Ali Warranty', 'CUSTOMER');
     const sara = await register(server.url, 'Sara Other', 'CUSTOMER');
