@@ -6,6 +6,7 @@ import { ApiResponse } from '../utils/apiResponse.js';
 import { route } from '../utils/httpError.js';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 import { askAssistant } from '../services/assistant.service.js';
+import { diagnosePhoto } from '../services/photoDiagnosis.service.js';
 
 const router = Router();
 
@@ -29,6 +30,23 @@ router.post(
     }
     const reply = await askAssistant(req.user!, req.body.messages, req.body.page);
     return ApiResponse.success(res, 'OK', { reply });
+  })
+);
+
+// The customer's photo of a problem: what it may be, whether the car can be driven, which repair to book
+router.post(
+  '/photo',
+  messageLimit,
+  validate(
+    z.object({
+      fileId: z.string().length(24),
+      language: z.enum(['en', 'ur', 'roman']).default('en'),
+      note: z.string().trim().max(500).optional(),
+    })
+  ),
+  route(async (req: AuthenticatedRequest, res) => {
+    const diagnosis = await diagnosePhoto(req.user!.id, req.body.fileId, req.body.language, req.body.note);
+    return ApiResponse.success(res, 'Photo checked', diagnosis);
   })
 );
 

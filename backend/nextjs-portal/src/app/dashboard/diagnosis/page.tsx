@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
+import { PhotoCheck } from '@/components/ai/PhotoCheck';
+import { appendSpoken, VoiceButton } from '@/components/ai/VoiceButton';
 import { Stethoscope, AlertTriangle, AlertCircle, Info, CheckCircle, ArrowRight, History, Car } from 'lucide-react';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
@@ -45,6 +47,7 @@ export default function DiagnosisPage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [selectedVehicle, setSelectedVehicle] = useState('');
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
+  const [ownWords, setOwnWords] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<DiagnosisResult | null>(null);
   const [history, setHistory] = useState<any[]>([]);
@@ -69,10 +72,11 @@ export default function DiagnosisPage() {
   };
 
   const runDiagnosis = async () => {
-    if (selectedSymptoms.length === 0) return;
+    const symptoms = [...selectedSymptoms, ...(ownWords.trim() ? [ownWords.trim()] : [])];
+    if (symptoms.length === 0) return;
     setLoading(true);
     try {
-      const body: any = { symptoms: selectedSymptoms };
+      const body: any = { symptoms };
       if (selectedVehicle) body.vehicleId = selectedVehicle;
       const res = await fetch(`${API}/diagnosis/run`, {
         method: 'POST',
@@ -89,7 +93,7 @@ export default function DiagnosisPage() {
     }
   };
 
-  const reset = () => { setStep('select'); setResult(null); setSelectedSymptoms([]); setSelectedVehicle(''); };
+  const reset = () => { setStep('select'); setResult(null); setSelectedSymptoms([]); setOwnWords(''); setSelectedVehicle(''); };
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -97,6 +101,8 @@ export default function DiagnosisPage() {
         <h2 className="text-2xl font-bold text-slate-800">Car Diagnosis</h2>
         <p className="text-sm text-slate-500 mt-1">Select your symptoms to get a rule-based diagnosis</p>
       </div>
+
+      {step === 'select' && <PhotoCheck />}
 
       {step === 'select' && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
@@ -135,7 +141,14 @@ export default function DiagnosisPage() {
             </div>
           </div>
 
-          <button onClick={runDiagnosis} disabled={selectedSymptoms.length === 0 || loading}
+          <label className="block">
+            <span className="text-sm font-medium text-slate-700 mb-2 flex items-center justify-between gap-2">
+              Or describe it in your own words
+              <VoiceButton onText={(spoken) => setOwnWords((current) => appendSpoken(current, spoken).slice(0, 300))} />
+            </span>
+            <textarea rows={2} maxLength={300} value={ownWords} onChange={(e) => setOwnWords(e.target.value)} placeholder="For example: gari garam ho rahi hai aur dhuan nikal raha hai" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm resize-none" />
+          </label>
+          <button onClick={runDiagnosis} disabled={(selectedSymptoms.length === 0 && !ownWords.trim()) || loading}
             className="w-full flex items-center justify-center gap-2 py-3 bg-sky-600 text-white rounded-lg font-medium hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed transition">
             {loading ? (
               <><span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" /> Analysing…</>

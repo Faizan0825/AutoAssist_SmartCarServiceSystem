@@ -9,7 +9,7 @@ export interface AssistantMessage {
   content: string;
 }
 type Caller = { id: string; role: string };
-type Fetch = typeof fetch;
+export type Fetch = typeof fetch;
 
 /** Kept short on purpose: every word is paid for on every message. */
 const SYSTEM = `You are AutoAssist's assistant, inside a car repair marketplace in Pakistan.
@@ -95,7 +95,7 @@ export const RETRY_DELAYS_MS = [700, 2000];
  * Calls the model's server and returns its answer. A busy server or a dropped connection is tried again
  * after a short wait; [urlFor] gets the attempt number, so a last attempt can use another model.
  */
-async function callModel(name: string, doFetch: Fetch, urlFor: (attempt: number) => string, init: RequestInit): Promise<any> {
+export async function callModel(name: string, doFetch: Fetch, urlFor: (attempt: number) => string, init: RequestInit): Promise<any> {
   let last = '';
   for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt - 1]));

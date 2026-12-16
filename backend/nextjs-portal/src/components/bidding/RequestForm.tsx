@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { fetchFromApi } from '@/lib/api';
 import { CAR_STARTS, rupees } from '@/lib/bidding';
+import { appendSpoken, VoiceButton } from '@/components/ai/VoiceButton';
 import { useConfig } from '@/lib/config';
 
 const CATEGORY_ICONS: Record<string, React.ElementType> = {
@@ -371,7 +372,10 @@ export function RequestForm({ vehicles, onCreated, onLocationChange, initialVehi
           )}
 
           <label className="block">
-            <span className={labelClass}>Describe the problem</span>
+            <span className={`${labelClass} flex items-center justify-between gap-2`}>
+              Describe the problem
+              <VoiceButton onText={(spoken) => setDetails((current) => appendSpoken(current, spoken).slice(0, 1000))} />
+            </span>
             <textarea
               rows={3}
               maxLength={1000}
